@@ -1,0 +1,15 @@
+ALTER TABLE company_projects
+  ADD COLUMN project_name text,
+  ADD COLUMN description text,
+  ADD COLUMN start_date date,
+  ADD COLUMN go_live_date date,
+  ADD COLUMN completion_date date,
+  ADD COLUMN status text,
+  ADD COLUMN execution_mode text,
+  ADD COLUMN category_claimed text,
+  ADD COLUMN wo_date date,
+  ADD COLUMN client_type text,
+  ADD COLUMN client_address text,
+  ADD COLUMN client_contact text,
+  ADD COLUMN resources_deployed integer,
+  ADD COLUMN website_or_app_url text;

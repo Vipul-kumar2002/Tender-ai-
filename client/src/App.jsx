@@ -1,0 +1,32 @@
+import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
+import { AuthProvider, useAuth } from './context/AuthContext';
+import Login from './pages/Login';
+import Vault from './pages/Vault';
+import Tenders from './pages/Tenders';
+import TenderDetail from './pages/TenderDetail';
+import Agents from './pages/Agents';
+import Usage from './pages/Usage';
+
+function Private({ children }) {
+  const { user, loading } = useAuth();
+  if (loading) return <p className="p-8">Loading…</p>;
+  return user ? children : <Navigate to="/login" replace />;
+}
+
+export default function App() {
+  return (
+    <AuthProvider>
+      <BrowserRouter>
+        <Routes>
+          <Route path="/login" element={<Login />} />
+          <Route path="/" element={<Private><Vault /></Private>} />
+          <Route path="/tenders" element={<Private><Tenders /></Private>} />
+          <Route path="/agents" element={<Private><Agents /></Private>} />
+          <Route path="/usage" element={<Private><Usage /></Private>} />
+          <Route path="/tenders/:id" element={<Private><TenderDetail /></Private>} />
+          <Route path="*" element={<Navigate to="/" replace />} />
+        </Routes>
+      </BrowserRouter>
+    </AuthProvider>
+  );
+}
