@@ -1,6 +1,7 @@
 import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
 import { AuthProvider, useAuth } from './context/AuthContext';
 import Login from './pages/Login';
+import Dashboard from './pages/Dashboard';
 import Vault from './pages/Vault';
 import Tenders from './pages/Tenders';
 import TenderDetail from './pages/TenderDetail';
@@ -19,7 +20,8 @@ export default function App() {
       <BrowserRouter>
         <Routes>
           <Route path="/login" element={<Login />} />
-          <Route path="/" element={<Private><Vault /></Private>} />
+          <Route path="/" element={<Private><Dashboard /></Private>} />
+          <Route path="/vault" element={<Private><Vault /></Private>} />
           <Route path="/tenders" element={<Private><Tenders /></Private>} />
           <Route path="/agents" element={<Private><Agents /></Private>} />
           <Route path="/usage" element={<Private><Usage /></Private>} />

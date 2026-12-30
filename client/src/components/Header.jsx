@@ -12,7 +12,8 @@ export default function Header() {
         <div className="flex items-center gap-8">
           <Logo />
           <nav className="flex gap-1 rounded-xl bg-slate-100/80 p-1">
-            <NavLink to="/" end className={cls}>Company Vault</NavLink>
+            <NavLink to="/" end className={cls}>Dashboard</NavLink>
+            <NavLink to="/vault" className={cls}>Company Vault</NavLink>
             <NavLink to="/tenders" className={cls}>Tenders</NavLink>
             <NavLink to="/agents" className={cls}>AI Agents</NavLink>
             <NavLink to="/usage" className={cls}>AI Usage</NavLink>
