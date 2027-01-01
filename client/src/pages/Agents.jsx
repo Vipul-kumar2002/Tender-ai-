@@ -28,8 +28,8 @@ function Pipeline({ agents, go }) {
   const g = (k) => agents.find((a) => a.key === k);
   if (agents.length < 9) return null;
   return (
-    <div className="card overflow-x-auto p-5">
-      <div className="mb-3 text-xs font-semibold uppercase tracking-wide text-slate-500">Pipeline</div>
+    <div className="card overflow-x-auto p-6">
+      <div className="mb-4 flex items-center gap-2"><h2 className="text-base font-bold text-slate-900">How a run flows</h2><span className="text-xs text-slate-400">click a step to jump to it</span></div>
       <div className="flex items-center gap-3">
         <PipelineNode a={g('parser')} onClick={go} /><Arrow />
         <div className="flex w-full min-w-[9rem] flex-col gap-2 rounded-xl border border-dashed border-indigo-200 bg-indigo-50/40 p-2">
@@ -109,54 +109,60 @@ function AgentCard({ a, canEdit, safety, onChanged, open, setOpen }) {
   const save = () => act(() => api.put(`/agents/${a.key}`, { prompt: text }), 'Saved. The next analysis will use this prompt.');
   const reset = () => { if (window.confirm('Reset this agent to its default prompt?')) act(() => api.post(`/agents/${a.key}/reset`), 'Restored the default prompt.'); };
 
+  const expanded = open; // "Tools & prompt" section
+  const hasMore = a.uses_llm || a.tools.length > 0 || a.builtin.length > 0 || !!a.notes;
   return (
-    <section id={`agent-${a.key}`} className="card scroll-mt-24 overflow-hidden" style={{ animationDelay: `${a.step * 0.05}s` }}>
-      <div className={`h-1 bg-gradient-to-r ${STAGE[a.stage]}`} />
-      <div className="space-y-4 p-6">
-        <div className="flex flex-wrap items-start justify-between gap-3">
-          <div className="flex items-start gap-3">
-            <span className={`grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-gradient-to-br text-base font-extrabold text-white shadow ${STAGE[a.stage]}`}>{a.step}</span>
-            <div>
-              <h3 className="text-lg font-bold tracking-tight">{a.name}</h3>
-              <div className="mt-1 flex flex-wrap items-center gap-2">
-                {a.customised && <span className="pill pill-amber">Customised</span>}
-                {a.last_run && <span className="text-xs text-slate-500">Last run: {a.last_run.status}{a.last_run.seconds != null ? ` in ${a.last_run.seconds}s` : ''}</span>}
-              </div>
+    <section id={`agent-${a.key}`} className="group/card relative scroll-mt-24 overflow-hidden rounded-3xl bg-white ring-1 ring-slate-900/5 transition duration-300 hover:shadow-xl hover:shadow-orange-900/10" style={{ boxShadow: '0 1px 2px rgba(15,23,42,.04), 0 10px 28px -18px rgba(15,23,42,.2)' }}>
+      <div className={`h-1.5 bg-gradient-to-r ${STAGE[a.stage]}`} />
+      <div className="p-6">
+        <div className="flex flex-wrap items-start gap-4">
+          <span className={`grid h-14 w-14 shrink-0 place-items-center rounded-2xl bg-gradient-to-br text-xl font-extrabold text-white shadow-lg transition duration-300 group-hover/card:-rotate-3 group-hover/card:scale-105 ${STAGE[a.stage]}`}>{a.step}</span>
+          <div className="min-w-0 flex-1 basis-64">
+            <div className="flex flex-wrap items-center gap-2">
+              <h3 className="text-xl font-extrabold tracking-tight text-slate-900">{a.name}</h3>
+              {a.customised && <span className="pill pill-amber">Customised</span>}
             </div>
+            <p className="mt-1 text-sm leading-relaxed text-slate-600">{a.role}</p>
+            {a.last_run && <p className="mt-1.5 text-xs text-slate-400">Last run: {a.last_run.status}{a.last_run.seconds != null ? ` in ${a.last_run.seconds}s` : ''}</p>}
           </div>
-          {a.uses_llm && <button className="btn-ghost" onClick={() => setOpen(open ? null : a.key)}>{open ? 'Hide prompt' : canEdit ? 'Edit prompt' : 'View prompt'}</button>}
+          {hasMore && (
+            <button type="button" aria-expanded={!!expanded} className={`btn-ghost shrink-0 ${expanded ? '!border-orange-300 !bg-orange-50 !text-orange-700' : ''}`} onClick={() => setOpen(expanded ? null : a.key)}>
+              {a.uses_llm ? (canEdit ? 'Tools & prompt' : 'View prompt') : 'Details'}
+              <svg className={`h-4 w-4 transition-transform duration-300 ${expanded ? 'rotate-180' : ''}`} fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round"><path d="M19 9l-7 7-7-7" /></svg>
+            </button>)}
         </div>
 
-        <p className="text-sm leading-relaxed text-slate-600">{a.role}</p>
-        <div className="grid gap-3 sm:grid-cols-2">
-          <div><div className="label">Takes in</div><Chips items={a.inputs} tone="bg-slate-50 text-slate-700 ring-slate-200" /></div>
-          <div><div className="label">Produces</div><Chips items={a.outputs} tone="bg-indigo-50 text-indigo-700 ring-indigo-200" /></div>
+        <div className="mt-5 grid gap-4 sm:grid-cols-2">
+          <div className="rounded-2xl bg-slate-50 p-3.5"><div className="label">Takes in</div><Chips items={a.inputs} tone="bg-white text-slate-700 ring-slate-200" /></div>
+          <div className="rounded-2xl bg-orange-50/60 p-3.5"><div className="label">Produces</div><Chips items={a.outputs} tone="bg-white text-orange-700 ring-orange-200" /></div>
         </div>
-        <ToolsPanel a={a} canEdit={canEdit} onChanged={onChanged} />
-        {a.notes && <p className="rounded-lg bg-slate-50 px-3 py-2 text-xs text-slate-500">{a.notes}</p>}
 
-        {a.uses_llm && open && (
-          <div className="animate-fade-up space-y-3 border-t border-slate-100 pt-4">
-            <div className="flex items-center justify-between"><label className="label !mb-0">System prompt</label>
-              <span className={`text-xs tabular-nums ${text.length > 8000 ? 'text-rose-600' : 'text-slate-400'}`}>{text.length} / 8000</span></div>
-            <textarea className="input min-h-64 font-mono text-xs leading-relaxed" spellCheck={false} value={text} readOnly={!canEdit} onChange={(e) => setText(e.target.value)} />
-            {a.required_placeholders.length > 0 && <p className="text-xs text-slate-500">Keep {a.required_placeholders.map((p) => <code key={p} className="rounded bg-slate-100 px-1">{p}</code>)} in the text. It is replaced with the allowed field list when the agent runs.</p>}
-            <details className="rounded-lg bg-slate-50 px-3 py-2 text-xs text-slate-500">
-              <summary className="cursor-pointer font-medium text-slate-600">Locked safety rules (always added, cannot be edited)</summary>
-              <p className="mt-2 leading-relaxed">{safety}</p>
-            </details>
-            <p className="text-xs text-amber-700">The answer format is enforced by the system, so a prompt change cannot break the output structure. It can only change the quality of what is extracted. Changes apply to the next analysis.</p>
-            {msg && <p className={`animate-pop rounded-lg border px-3 py-2 text-sm ${msg.ok ? 'border-emerald-200 bg-emerald-50 text-emerald-700' : 'border-rose-200 bg-rose-50 text-rose-700'}`}>{msg.t}</p>}
-            {canEdit ? (
-              <div className="flex flex-wrap items-center gap-2">
-                <button className="btn" disabled={busy || !dirty} onClick={save}>{busy ? 'Saving…' : 'Save prompt'}</button>
-                <button className="btn-ghost" disabled={busy || !a.customised} onClick={reset}>Reset to default</button>
-                {dirty && <button className="btn-ghost" onClick={() => setText(a.prompt)}>Discard changes</button>}
-                {dirty && <span className="text-xs font-medium text-amber-600">Unsaved changes</span>}
-              </div>
-            ) : <p className="text-xs text-slate-500">Only administrators can edit prompts.</p>}
-          </div>
-        )}
+        {expanded && (
+          <div className="animate-fade-up mt-5 space-y-5 border-t border-slate-100 pt-5">
+            <ToolsPanel a={a} canEdit={canEdit} onChanged={onChanged} />
+            {a.notes && <p className="rounded-xl bg-slate-50 px-3.5 py-2.5 text-xs text-slate-500">{a.notes}</p>}
+            {a.uses_llm && (
+              <div className="space-y-3">
+                <div className="flex items-center justify-between"><label className="label !mb-0">System prompt</label>
+                  <span className={`text-xs tabular-nums ${text.length > 8000 ? 'text-rose-600' : 'text-slate-400'}`}>{text.length} / 8000</span></div>
+                <textarea className="input min-h-64 font-mono text-xs leading-relaxed" spellCheck={false} value={text} readOnly={!canEdit} onChange={(e) => setText(e.target.value)} />
+                {a.required_placeholders.length > 0 && <p className="text-xs text-slate-500">Keep {a.required_placeholders.map((p) => <code key={p} className="rounded bg-slate-100 px-1">{p}</code>)} in the text. It is replaced with the allowed field list when the agent runs.</p>}
+                <details className="rounded-xl bg-slate-50 px-3.5 py-2.5 text-xs text-slate-500">
+                  <summary className="cursor-pointer font-medium text-slate-600">Locked safety rules (always added, cannot be edited)</summary>
+                  <p className="mt-2 leading-relaxed">{safety}</p>
+                </details>
+                <p className="text-xs text-amber-700">The answer format is enforced by the system, so a prompt change cannot break the output structure. It can only change the quality of what is extracted. Changes apply to the next analysis.</p>
+                {msg && <p className={`animate-pop rounded-lg border px-3 py-2 text-sm ${msg.ok ? 'border-emerald-200 bg-emerald-50 text-emerald-700' : 'border-rose-200 bg-rose-50 text-rose-700'}`}>{msg.t}</p>}
+                {canEdit ? (
+                  <div className="flex flex-wrap items-center gap-2">
+                    <button className="btn" disabled={busy || !dirty} onClick={save}>{busy ? 'Saving…' : 'Save prompt'}</button>
+                    <button className="btn-ghost" disabled={busy || !a.customised} onClick={reset}>Reset to default</button>
+                    {dirty && <button className="btn-ghost" onClick={() => setText(a.prompt)}>Discard changes</button>}
+                    {dirty && <span className="text-xs font-medium text-amber-600">Unsaved changes</span>}
+                  </div>
+                ) : <p className="text-xs text-slate-500">Only administrators can edit prompts.</p>}
+              </div>)}
+          </div>)}
       </div>
     </section>
   );
@@ -176,7 +182,6 @@ export default function Agents() {
   useEffect(() => { load(); }, [load]);
 
   const agents = data?.agents || [];
-  const llm = useMemo(() => agents.filter((a) => a.uses_llm).length, [agents]);
   const toolsOn = useMemo(() => agents.reduce((n, a) => n + a.tools.filter((t) => t.enabled).length, 0), [agents]);
   const custom = useMemo(() => agents.filter((a) => a.customised).length, [agents]);
 
@@ -185,32 +190,35 @@ export default function Agents() {
   const changed = (row) => setData((d) => ({ ...d, agents: d.agents.map((a) => (a.key === row.key ? row : a)) }));
 
   return (
-    <div className="app-bg min-h-screen lg:pl-64">
+    <div className="app-bg min-h-screen sb-pad">
       <Header />
       <main className="page mx-auto max-w-6xl space-y-6 p-6">
-        <div>
-          <h2 className="text-2xl font-extrabold tracking-tight">AI Agents</h2>
-          <p className="text-sm text-slate-500">The team of agents that reads a tender, checks compliance and fills the forms. Customise how the AI agents think by editing their prompts.</p>
+        <div className="relative overflow-hidden rounded-3xl bg-[#1c1512] px-7 py-7 text-white shadow-xl shadow-orange-900/10">
+          <div aria-hidden className="animate-float pointer-events-none absolute -right-16 -top-24 h-64 w-64 rounded-full bg-orange-500/35 blur-3xl" />
+          <div aria-hidden className="pointer-events-none absolute inset-0 opacity-[.07]" style={{ backgroundImage: 'radial-gradient(#fff 1px, transparent 1px)', backgroundSize: '22px 22px' }} />
+          <div className="relative flex flex-wrap items-end justify-between gap-5">
+            <div className="max-w-xl">
+              <h1 className="text-3xl font-extrabold tracking-tight">AI Agents</h1>
+              <p className="mt-1.5 text-sm leading-relaxed text-slate-300">The team that reads a tender, checks compliance and fills the forms. See what each agent does, switch its tools and tune how it thinks.</p>
+            </div>
+            {data && (
+              <div className="flex flex-wrap gap-3">
+                {[['Agents', agents.length], ['Tools on', toolsOn], ['Customised', custom]].map(([l, n]) => (
+                  <div key={l} className="min-w-[5.5rem] rounded-2xl bg-white/10 px-4 py-2.5 text-center ring-1 ring-white/15 backdrop-blur"><div className="text-2xl font-extrabold"><CountUp to={n} /></div><div className="text-[11px] font-semibold uppercase tracking-wider text-orange-200">{l}</div></div>))}
+              </div>)}
+          </div>
         </div>
         {err && <p className="rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-sm text-rose-700">{err}</p>}
         {!data && !err && <div className="skeleton h-40" />}
         {data && (<>
-          <div className="grid gap-4 sm:grid-cols-5">
-            {[['Total agents', agents.length, 'from-indigo-500 to-violet-500'], ['Use Gemini', llm, 'from-sky-500 to-cyan-500'], ['Rule based', agents.length - llm, 'from-slate-500 to-slate-400'], ['Tools enabled', toolsOn, 'from-emerald-500 to-teal-500'], ['Customised', custom, 'from-amber-500 to-orange-500']].map(([l, n, g]) => (
-              <div key={l} className="card relative overflow-hidden p-5">
-                <div className={`absolute -right-6 -top-6 h-24 w-24 rounded-full bg-gradient-to-br ${g} opacity-20 blur-xl`} />
-                <div className="text-xs font-semibold uppercase tracking-wide text-slate-500">{l}</div>
-                <div className="mt-1 text-4xl font-extrabold tracking-tight"><CountUp to={n} /></div>
-              </div>
-            ))}
-          </div>
-          <div className="inline-flex gap-1 rounded-xl bg-white/70 p-1 ring-1 ring-slate-900/5 backdrop-blur">
+          <div className="inline-flex max-w-full gap-1 overflow-x-auto rounded-2xl bg-white p-1.5 ring-1 ring-slate-900/5" style={{ boxShadow: '0 1px 2px rgba(15,23,42,.04)' }}>
             {[['agents', 'Agents & prompts'], ['graph', 'LangGraph'], ['tools', 'Tools']].map(([k, l]) => (
-              <button key={k} className={`tab ${tab === k ? 'tab-active' : ''}`} onClick={() => setTab(k)}>{l}</button>))}
+              <button key={k} type="button" className={`whitespace-nowrap rounded-xl px-5 py-2 text-sm font-semibold transition ${tab === k ? 'text-white shadow-md shadow-orange-500/30' : 'text-slate-600 hover:bg-slate-100'}`} style={tab === k ? { backgroundImage: 'linear-gradient(135deg,#ea580c,#f59e0b)' } : undefined} onClick={() => setTab(k)}>{l}</button>))}
           </div>
           {tab === 'agents' && (<>
             <Pipeline agents={agents} go={go} />
             <div className="space-y-5">
+              <h2 className="text-base font-bold text-slate-900">All agents <span className="font-normal text-slate-400">· {agents.length}</span></h2>
               {agents.map((a) => (
                 <AgentCard key={a.key} a={a} canEdit={data.can_edit} safety={data.safety_text} onChanged={changed} open={open === a.key} setOpen={setOpen} />
               ))}

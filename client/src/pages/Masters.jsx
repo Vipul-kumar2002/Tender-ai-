@@ -21,7 +21,7 @@ export default function Masters() {
   const [title, help] = INFO[kind];
 
   return (
-    <div className="app-bg min-h-screen lg:pl-64">
+    <div className="app-bg min-h-screen sb-pad">
       <Header />
       <main className="page mx-auto max-w-6xl space-y-6 p-6">
         <div>

@@ -74,8 +74,9 @@ export default function ImportPanel({ isAdmin, onChanged }) {
   const chosen = Object.values(ticked).filter(Boolean).length;
 
   return (
-    <div className="mt-4 rounded-2xl bg-white/80 p-3 ring-1 ring-slate-900/5 backdrop-blur">
+    <div className="mt-4 rounded-2xl border border-dashed border-orange-300/70 bg-orange-50/40 p-4">
       <div className="flex flex-wrap items-center gap-3">
+        <span className="grid h-11 w-11 shrink-0 place-items-center rounded-xl bg-gradient-to-br from-orange-100 to-amber-50 text-xl ring-1 ring-orange-200/60">✨</span>
         <div className="min-w-0 flex-1">
           <div className="text-sm font-semibold text-slate-800">Fill the vault from a company details PDF</div>
           <div className="text-xs text-slate-500">Upload one PDF with the company details. You review what will be added or changed before anything is saved, and every import is kept as a version.</div>

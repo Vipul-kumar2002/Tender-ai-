@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { api } from '../lib/api';
 
-const COLORS = { read: '#0ea5e9', extract: '#6366f1', decide: '#f59e0b', fill: '#10b981', check: '#f43f5e' };
+const COLORS = { read: '#0ea5e9', extract: '#f97316', decide: '#f59e0b', fill: '#10b981', check: '#f43f5e' };
 const W = 168; const H = 66; const GX = 52; const GY = 24;
 
 // column / row of each node in the layout
@@ -61,23 +61,23 @@ export default function GraphView({ onPick, picked }) {
       <svg viewBox={`0 0 ${width} ${height}`} className="min-w-[1000px] w-full" role="img" aria-label="LangGraph pipeline">
         <defs>
           <marker id="arr" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="#a5b4fc" /></marker>
-          <marker id="arrOn" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="#6366f1" /></marker>
+          <marker id="arrOn" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="#f97316" /></marker>
         </defs>
         {g.edges.map((e) => {
           const on = edgeActive(e);
-          return <path key={e.join('>')} d={edgePath(e)} fill="none" stroke={on ? '#6366f1' : '#c7d2fe'} strokeWidth={on ? 2.5 : 2} strokeDasharray="6 6" markerEnd={`url(#${on ? 'arrOn' : 'arr'})`}>
+          return <path key={e.join('>')} d={edgePath(e)} fill="none" stroke={on ? '#f97316' : '#c7d2fe'} strokeWidth={on ? 2.5 : 2} strokeDasharray="6 6" markerEnd={`url(#${on ? 'arrOn' : 'arr'})`}>
             <animate attributeName="stroke-dashoffset" from="24" to="0" dur={on ? '0.6s' : '1.6s'} repeatCount="indefinite" /></path>;
         })}
         {['__start__', '__end__'].map((id) => { const p = xy(id); return (
-          <g key={id}><circle cx={p.x + 18} cy={p.y + 33} r="19" fill={id === '__start__' ? '#e0e7ff' : '#d1fae5'} stroke={id === '__start__' ? '#818cf8' : '#34d399'} strokeWidth="2" />
+          <g key={id}><circle cx={p.x + 18} cy={p.y + 33} r="19" fill={id === '__start__' ? '#ffedd5' : '#d1fae5'} stroke={id === '__start__' ? '#fdba74' : '#34d399'} strokeWidth="2" />
             <text x={p.x + 18} y={p.y + 37} textAnchor="middle" fontSize="9" fontWeight="700" fill="#475569">{id === '__start__' ? 'START' : 'END'}</text></g>); })}
         {g.nodes.map((n) => {
-          const p = xy(n.id); const st = state(n.id); const c = COLORS[n.stage] || '#6366f1'; const t = secs(n.id);
+          const p = xy(n.id); const st = state(n.id); const c = COLORS[n.stage] || '#f97316'; const t = secs(n.id);
           const sel = picked === n.id;
           return (
             <g key={n.id} transform={`translate(${p.x},${p.y})`} className="cursor-pointer" onClick={() => onPick(n.id)} tabIndex={0} onKeyDown={(e) => e.key === 'Enter' && onPick(n.id)}>
               {st === 'running' && <rect x="-5" y="-5" width={W + 10} height={H + 10} rx="18" fill="none" stroke={c} strokeWidth="2" opacity=".5"><animate attributeName="opacity" values=".15;.7;.15" dur="1.4s" repeatCount="indefinite" /></rect>}
-              <rect width={W} height={H} rx="14" fill="#fff" stroke={sel ? '#4f46e5' : st === 'done' ? '#34d399' : st === 'running' ? c : '#e2e8f0'} strokeWidth={sel || st !== 'waiting' ? 2.5 : 1.5} />
+              <rect width={W} height={H} rx="14" fill="#fff" stroke={sel ? '#ea580c' : st === 'done' ? '#34d399' : st === 'running' ? c : '#e2e8f0'} strokeWidth={sel || st !== 'waiting' ? 2.5 : 1.5} />
               <rect width="6" height={H} rx="3" fill={c} />
               <text x="18" y="24" fontSize="12" fontWeight="700" fill="#0f172a">{n.name}</text>
               <text x="18" y="41" fontSize="10.5" fontFamily="ui-monospace,monospace" fill="#64748b">{n.id}</text>
@@ -89,7 +89,7 @@ export default function GraphView({ onPick, picked }) {
               {t != null && st !== 'waiting' && <text x={W - 14} y={H - 6} textAnchor="end" fontSize="10" fill="#64748b">{fmt(t)}</text>}
             </g>);
         })}
-        <text x={xy('extractEligibility').x} y={xy('extractEligibility').y - 6} fontSize="10" fontWeight="700" fill="#6366f1" letterSpacing=".08em">RUN IN PARALLEL (fan-out → join)</text>
+        <text x={xy('extractEligibility').x} y={xy('extractEligibility').y - 6} fontSize="10" fontWeight="700" fill="#f97316" letterSpacing=".08em">RUN IN PARALLEL (fan-out → join)</text>
       </svg>
     </div>
   );

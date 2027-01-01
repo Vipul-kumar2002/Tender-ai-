@@ -48,10 +48,13 @@ export default function CrudTable({ cfg, canEdit }) {
 
   return (
     <div className="space-y-4">
-      {canEdit && !form && <button className="btn" onClick={() => edit(null)}>+ Add {cfg.title.toLowerCase()}</button>}
+      {canEdit && !form && rows.length > 0 && <div className="flex items-center justify-between"><p className="text-sm text-slate-500">{rows.length} record{rows.length === 1 ? '' : 's'}</p><button className="btn" onClick={() => edit(null)}>+ Add {cfg.title.toLowerCase()}</button></div>}
       {form && (
         <form onSubmit={save} className="card p-6 space-y-4">
-          <h2 className="font-semibold">{form.id ? 'Edit' : 'New'} {cfg.title.toLowerCase()}</h2>
+          <div className="flex items-center justify-between border-b border-slate-100 pb-3">
+            <h2 className="text-lg font-bold text-slate-900">{form.id ? 'Edit' : 'New'} {cfg.title.toLowerCase()}</h2>
+            <button type="button" aria-label="Close" className="grid h-8 w-8 place-items-center rounded-lg text-slate-400 transition hover:bg-slate-100 hover:text-slate-700" onClick={() => setForm(null)}>✕</button>
+          </div>
           {err && <p className="text-sm text-red-600">{err}</p>}
           <div className="grid md:grid-cols-2 gap-4">
             {cfg.fields.map((f) => (
@@ -65,7 +68,7 @@ export default function CrudTable({ cfg, canEdit }) {
               </div>
             ))}
           </div>
-          <div className="flex gap-2"><button className="btn">Save</button><button type="button" className="btn-ghost" onClick={() => setForm(null)}>Cancel</button></div>
+          <div className="flex gap-2 border-t border-slate-100 pt-4"><button className="btn px-6">Save</button><button type="button" className="btn-ghost" onClick={() => setForm(null)}>Cancel</button></div>
         </form>
       )}
       <div className="card overflow-x-auto">
@@ -80,10 +83,14 @@ export default function CrudTable({ cfg, canEdit }) {
                 {cfg.columns.map((c) => <td key={c}>{show(r[c]?.toString?.().match(/^\d{4}-\d\d-\d\dT/) ? r[c].slice(0, 10) : r[c])}</td>)}
                 {canEdit && <td className="px-3 py-2 text-right whitespace-nowrap">
                   <button className="btn-ghost mr-2" onClick={() => edit(r)}>Edit</button>
-                  <button className="btn-ghost" onClick={() => del(r.id)}>Delete</button></td>}
+                  <button className="btn-ghost hover:!border-rose-300 hover:!text-rose-600" onClick={() => del(r.id)}>Delete</button></td>}
               </tr>
             ))}
-            {!rows.length && <tr><td className="px-3 py-6 text-center text-slate-400" colSpan={cfg.columns.length + 1}>No records yet</td></tr>}
+            {!rows.length && <tr><td className="px-3 py-12 text-center" colSpan={cfg.columns.length + 1}>
+              <div className="mx-auto grid h-14 w-14 place-items-center rounded-2xl bg-orange-50 text-2xl ring-1 ring-orange-100">🗂️</div>
+              <div className="mt-3 text-sm font-semibold text-slate-700">No {cfg.title.toLowerCase()} records yet</div>
+              {canEdit && <button type="button" className="btn mt-3" onClick={() => edit(null)}>+ Add {cfg.title.toLowerCase()}</button>}
+            </td></tr>}
           </tbody>
         </table>
       </div>

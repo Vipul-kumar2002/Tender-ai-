@@ -118,7 +118,7 @@ export default function TenderDetail() {
   const TABS = cp ? ALL_TABS.filter(([k]) => ['overview', 'eligibility', 'compliance'].includes(k)) : ALL_TABS;
 
   return (
-    <div className="app-bg min-h-screen lg:pl-64">
+    <div className="app-bg min-h-screen sb-pad">
       <Header />
       <main className="page mx-auto max-w-6xl space-y-6 p-6">
         <TenderHero tender={tender} run={run} company={company} companies={companies} onCompany={changeCompany} onAnalyze={analyze} onDownload={() => saveBlob(`/tenders/${id}/export`, `BidPack_${id}.zip`)} />

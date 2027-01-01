@@ -1,6 +1,7 @@
 import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
 import { AuthProvider, useAuth } from './context/AuthContext';
 import Login from './pages/Login';
+import Home from './pages/Home';
 import Dashboard from './pages/Dashboard';
 import Vault from './pages/Vault';
 import Tenders from './pages/Tenders';
@@ -16,6 +17,13 @@ function Private({ children }) {
   return user ? children : <Navigate to="/login" replace />;
 }
 
+// "/" is the public home page for visitors and the dashboard once signed in.
+function Root() {
+  const { user, loading } = useAuth();
+  if (loading) return <div className="min-h-screen bg-[#120d0a]" />;
+  return user ? <Dashboard /> : <Home />;
+}
+
 export default function App() {
   return (
     <AuthProvider>
@@ -23,7 +31,7 @@ export default function App() {
       <BrowserRouter>
         <Routes>
           <Route path="/login" element={<Login />} />
-          <Route path="/" element={<Private><Dashboard /></Private>} />
+          <Route path="/" element={<Root />} />
           <Route path="/vault" element={<Private><Vault /></Private>} />
           <Route path="/tenders" element={<Private><Tenders /></Private>} />
           <Route path="/agents" element={<Private><Agents /></Private>} />

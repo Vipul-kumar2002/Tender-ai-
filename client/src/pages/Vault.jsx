@@ -74,6 +74,15 @@ const TABS = [
   ['profile', 'Profile'], ['financials', 'Financials'], ['certifications', 'Certifications'],
   ['workforce', 'Workforce'], ['projects', 'Projects'], ['documents', 'Company Document'],
 ];
+const TAB_ICON = {
+  profile: 'M3 21h18M5 21V7l7-4 7 4v14M9 21v-6h6v6',
+  financials: 'M4 20V10m6 10V4m6 16v-7m4 7H2',
+  certifications: 'M9 12l2 2 4-4m5.6-1.4a9 9 0 11-12.7-4.4M12 3l2 2-2 2',
+  workforce: 'M17 20h5v-2a4 4 0 00-5-3.9M9 11a4 4 0 100-8 4 4 0 000 8zM2 20v-2a5 5 0 015-5h4a5 5 0 015 5v2',
+  projects: 'M3 7a2 2 0 012-2h4l2 2h8a2 2 0 012 2v9a2 2 0 01-2 2H5a2 2 0 01-2-2V7z',
+  documents: 'M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.6a1 1 0 01.7.3l5.4 5.4a1 1 0 01.3.7V19a2 2 0 01-2 2z',
+};
+const initialsOf = (n) => (n || '?').trim().split(/\s+/).slice(0, 2).map((w) => w[0]).join('').toUpperCase();
 
 function CompanyBar({ companies, current, onPick, onChanged, isAdmin }) {
   const [adding, setAdding] = useState(false);
@@ -92,27 +101,35 @@ function CompanyBar({ companies, current, onPick, onChanged, isAdmin }) {
     if (!confirm(`Delete "${c?.legal_name || 'this company'}" and ALL its financials, certificates, projects and documents?`)) return;
     try { await api.delete(`/vault/companies/${current}`); setCompanyId(''); await onChanged(); } catch (x) { setErr(errMsg(x)); }
   };
+  const cur = companies.find((x) => String(x.id) === String(current));
   return (
-    <div className="mt-4 flex flex-wrap items-center gap-3 rounded-2xl bg-white/80 p-3 ring-1 ring-slate-900/5 backdrop-blur">
-      <span className="grid h-9 w-9 place-items-center rounded-xl bg-gradient-to-br from-indigo-500 to-violet-600 text-white">
-        <svg className="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M3 21h18M5 21V7l7-4 7 4v14M9 21v-6h6v6" /></svg>
-      </span>
-      <div>
-        <div className="text-[11px] font-semibold uppercase tracking-wide text-slate-400">Company profile</div>
-        <select className="input !py-1 min-w-[16rem] font-semibold" value={current} onChange={(e) => onPick(e.target.value)}>
-          {companies.map((c) => <option key={c.id} value={c.id}>{c.legal_name || `Company #${c.id} (unnamed)`}</option>)}
-        </select>
+    <div className="mt-5 overflow-hidden rounded-2xl bg-white ring-1 ring-slate-900/5" style={{ boxShadow: '0 1px 2px rgba(15,23,42,.04), 0 10px 28px -16px rgba(15,23,42,.18)' }}>
+      <div className="flex flex-wrap items-center gap-4 p-4">
+        <span className="grid h-14 w-14 shrink-0 place-items-center rounded-2xl text-lg font-extrabold text-white shadow-lg shadow-orange-500/30" style={{ backgroundImage: 'linear-gradient(135deg,#ea580c,#f59e0b)' }}>{initialsOf(cur?.legal_name)}</span>
+        <div className="min-w-0 flex-1 basis-64">
+          <div className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">Working on</div>
+          <select className="input !border-0 !bg-transparent !px-0 !py-0.5 !text-xl !font-extrabold !tracking-tight !shadow-none focus:!ring-0" value={current} onChange={(e) => onPick(e.target.value)}>
+            {companies.map((c) => <option key={c.id} value={c.id}>{c.legal_name || `Company #${c.id} (unnamed)`}</option>)}
+          </select>
+          <div className="mt-0.5 flex flex-wrap items-center gap-2 text-xs text-slate-500">
+            <span className="pill pill-slate">{companies.length} compan{companies.length === 1 ? 'y' : 'ies'}</span>
+            {cur && <span>{cur.tenders} tender{cur.tenders === 1 ? '' : 's'}</span>}
+            {cur?.pan && <span>· PAN {cur.pan}</span>}
+          </div>
+        </div>
+        {isAdmin && !adding && (
+          <div className="flex gap-2">
+            <button className="btn" onClick={() => setAdding(true)}>+ Add company</button>
+            {companies.length > 1 && <button className="btn-ghost hover:!border-rose-300 hover:!text-rose-600" onClick={del}>Delete</button>}
+          </div>)}
       </div>
-      <span className="pill pill-slate">{companies.length} compan{companies.length === 1 ? 'y' : 'ies'}</span>
-      {isAdmin && !adding && <button className="btn-ghost ml-auto" onClick={() => setAdding(true)}>+ Add company</button>}
-      {isAdmin && !adding && companies.length > 1 && <button className="btn-ghost !text-rose-600" onClick={del}>Delete</button>}
       {adding && (
-        <form onSubmit={add} className="ml-auto flex flex-wrap items-center gap-2">
-          <input className="input w-64" autoFocus required minLength={2} placeholder="Legal name of the new company" value={name} onChange={(e) => setName(e.target.value)} />
-          <label className="flex items-center gap-1 text-xs text-slate-600"><input type="checkbox" checked={copy} onChange={(e) => setCopy(e.target.checked)} />copy address, CIN and declarations (signatory, contacts…) from current</label>
-          <button className="btn">Create</button><button type="button" className="btn-ghost" onClick={() => setAdding(false)}>Cancel</button>
+        <form onSubmit={add} className="flex flex-wrap items-center gap-3 border-t border-slate-100 bg-orange-50/40 px-4 py-3">
+          <input className="input w-72" autoFocus required minLength={2} placeholder="Legal name of the new company" value={name} onChange={(e) => setName(e.target.value)} />
+          <label className="flex items-center gap-1.5 text-xs text-slate-600"><input type="checkbox" checked={copy} onChange={(e) => setCopy(e.target.checked)} />copy address, CIN and declarations (signatory, contacts…) from current</label>
+          <div className="ml-auto flex gap-2"><button className="btn">Create</button><button type="button" className="btn-ghost" onClick={() => setAdding(false)}>Cancel</button></div>
         </form>)}
-      {err && <p className="w-full text-sm text-red-600">{err}</p>}
+      {err && <p className="border-t border-slate-100 px-4 py-2 text-sm text-red-600">{err}</p>}
     </div>
   );
 }
@@ -133,19 +150,21 @@ export default function Vault() {
   const pick = (id) => setCurrent(String(id));
   // Must be in place BEFORE the tabs below mount and fetch (their requests read it). Idempotent.
   if (current) setCompanyId(current);
-  if (!companies.length) return <div className="app-bg min-h-screen lg:pl-64"><Header /><p className="p-8 text-slate-500">Loading companies…</p></div>;
+  if (!companies.length) return <div className="app-bg min-h-screen sb-pad"><Header /><p className="p-8 text-slate-500">Loading companies…</p></div>;
 
   return (
-    <div className="app-bg min-h-screen lg:pl-64">
+    <div className="app-bg min-h-screen sb-pad">
       <Header />
       <div className="mx-auto max-w-6xl px-6 pt-6 animate-fade-up">
-        <h2 className="text-2xl font-extrabold tracking-tight">Company Vault</h2>
-        <p className="text-sm text-slate-500">Each company keeps its own profile, financials, certificates, projects and documents. Pick the company, then choose it again when you create a tender.</p>
+        <h1 className="text-2xl font-extrabold tracking-tight text-slate-900">Company Vault</h1>
+        <p className="mt-0.5 max-w-2xl text-sm text-slate-500">Each company keeps its own profile, financials, certificates, projects and documents. Tenders are checked and forms are filled from here.</p>
         <CompanyBar companies={companies} current={current} onPick={pick} onChanged={loadCompanies} isAdmin={isAdmin} />
         <ImportPanel key={current} isAdmin={isAdmin} onChanged={() => { loadCompanies(); setReload((n) => n + 1); }} />
-        <nav className="mt-4 flex w-fit max-w-full gap-1 overflow-x-auto rounded-xl bg-white/80 p-1 ring-1 ring-slate-900/5 backdrop-blur">
+        <nav className="mt-5 flex max-w-full gap-1 overflow-x-auto rounded-2xl bg-white p-1.5 ring-1 ring-slate-900/5" style={{ boxShadow: '0 1px 2px rgba(15,23,42,.04)' }}>
           {TABS.map(([k, l]) => (
-            <button key={k} onClick={() => setTab(k)} className={`tab whitespace-nowrap ${tab === k ? 'tab-active' : 'hover:bg-slate-100'}`}>{l}</button>
+            <button key={k} type="button" onClick={() => setTab(k)} className={`flex items-center gap-2 whitespace-nowrap rounded-xl px-4 py-2 text-sm font-semibold transition ${tab === k ? 'text-white shadow-md shadow-orange-500/30' : 'text-slate-600 hover:bg-slate-100'}`} style={tab === k ? { backgroundImage: 'linear-gradient(135deg,#ea580c,#f59e0b)' } : undefined}>
+              <svg className="h-4 w-4 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round"><path d={TAB_ICON[k]} /></svg>{l}
+            </button>
           ))}
         </nav>
       </div>
