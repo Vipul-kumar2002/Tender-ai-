@@ -14,6 +14,7 @@ export const State = Annotation.Root({
   annexures: Annotation({ reducer: last, default: () => [] }),
   keyFacts: Annotation({ reducer: last, default: () => [] }),
   summary: Annotation({ reducer: last, default: () => null }),
+  brief: Annotation({ reducer: last, default: () => null }),
   compliance: Annotation({ reducer: last, default: () => [] }),
   fillPlan: Annotation({ reducer: last, default: () => null }),
   outputs: Annotation({ reducer: last, default: () => [] }),

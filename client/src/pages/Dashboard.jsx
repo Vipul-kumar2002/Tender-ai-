@@ -92,7 +92,7 @@ export default function Dashboard() {
   const next = steps.findIndex((s) => !s.done);
 
   return (
-    <div className="app-bg min-h-screen">
+    <div className="app-bg min-h-screen lg:pl-64">
       <Header />
       <main className="page mx-auto max-w-6xl space-y-6 p-6">
         <div className="flex flex-wrap items-center justify-between gap-4 rounded-2xl bg-gradient-to-r from-indigo-600 via-violet-600 to-fuchsia-600 px-6 py-6 text-white">

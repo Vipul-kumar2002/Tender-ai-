@@ -6,7 +6,7 @@ import CountUp from '../components/CountUp';
 const nf = new Intl.NumberFormat('en-IN');
 const tok = (n) => (n >= 1e6 ? `${(n / 1e6).toFixed(2)}M` : n >= 1e3 ? `${(n / 1e3).toFixed(1)}K` : String(n));
 const when = (iso) => new Date(iso).toLocaleString([], { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' });
-const NAMES = { eligibility: 'Eligibility Extractor', proofs: 'Proof Rules Extractor', summary: 'Tender Summary', annexures: 'Annexure Reader', keyFacts: 'Key Facts Extractor', intake: 'Tender intake (form pre-fill)', chat: 'Tender chat', annexureFill: 'Annexure Filler' };
+const NAMES = { eligibility: 'Eligibility Checker', proofs: 'Proof Finder', summary: 'Tender Details Reader', annexures: 'Annexure Reader', keyFacts: 'Tender Extractor', intake: 'Tender intake (form pre-fill)', chat: 'Tender chat', annexureFill: 'Annexure Filler' };
 
 function Money({ usd, p }) {
   if (!p.configured) return <span className="text-slate-400">—</span>;
@@ -55,7 +55,7 @@ export default function Usage() {
   ];
 
   return (
-    <div className="app-bg min-h-screen">
+    <div className="app-bg min-h-screen lg:pl-64">
       <Header />
       <main className="page mx-auto max-w-6xl space-y-6 p-6">
         <div className="flex flex-wrap items-end justify-between gap-3">

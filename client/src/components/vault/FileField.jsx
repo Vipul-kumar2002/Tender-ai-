@@ -10,7 +10,7 @@ export default function FileField({ value, onChange, category, label }) {
     const file = e.target.files[0];
     if (!file) return;
     const fd = new FormData();
-    fd.append('doc_category', category || 'misc');
+    fd.append('doc_category', category || 'other');
     fd.append('doc_name', label);
     fd.append('file', file);
     setBusy(true); setErr('');

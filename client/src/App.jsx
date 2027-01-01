@@ -7,6 +7,8 @@ import Tenders from './pages/Tenders';
 import TenderDetail from './pages/TenderDetail';
 import Agents from './pages/Agents';
 import Usage from './pages/Usage';
+import Masters from './pages/Masters';
+import ErrorBoundary from './components/ErrorBoundary';
 
 function Private({ children }) {
   const { user, loading } = useAuth();
@@ -17,6 +19,7 @@ function Private({ children }) {
 export default function App() {
   return (
     <AuthProvider>
+      <ErrorBoundary>
       <BrowserRouter>
         <Routes>
           <Route path="/login" element={<Login />} />
@@ -24,11 +27,14 @@ export default function App() {
           <Route path="/vault" element={<Private><Vault /></Private>} />
           <Route path="/tenders" element={<Private><Tenders /></Private>} />
           <Route path="/agents" element={<Private><Agents /></Private>} />
+          <Route path="/masters" element={<Navigate to="/masters/documents" replace />} />
+          <Route path="/masters/:kind" element={<Private><Masters /></Private>} />
           <Route path="/usage" element={<Private><Usage /></Private>} />
           <Route path="/tenders/:id" element={<Private><TenderDetail /></Private>} />
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
       </BrowserRouter>
+      </ErrorBoundary>
     </AuthProvider>
   );
 }

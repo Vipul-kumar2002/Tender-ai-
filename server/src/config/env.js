@@ -7,7 +7,7 @@ const schema = z.object({
   JWT_SECRET: z.string().min(16, 'JWT_SECRET must be at least 16 chars'),
   UPLOAD_DIR: z.string().default('./uploads'),
   MAX_UPLOAD_MB: z.coerce.number().default(25),
-  CLIENT_ORIGIN: z.string().default('http://localhost:5174'),
+  CLIENT_ORIGIN: z.string().default('http://localhost:5173'),
   ADMIN_EMAIL: z.string().default('admin@example.com'),
   ADMIN_PASSWORD: z.string().default('ChangeMe123!'),
   GEMINI_API_KEY: z.string().optional(),

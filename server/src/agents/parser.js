@@ -12,24 +12,30 @@ export function isGarbled(text) {
   return junk / letters > 0.03;
 }
 
-export async function readPages(files, { skipped } = {}) {
+// Text of every page of the given PDFs (buffers). Garbled legacy-font pages are skipped.
+export async function readPagesFromBuffers(items, { skipped } = {}) {
   const parsedPages = [];
-  for (const f of files) {
-    const buf = await fs.readFile(resolveFile(f.path));
+  for (const { name, buf } of items) {
     const parser = new PDFParse({ data: new Uint8Array(buf) });
     try {
       const res = await parser.getText();
       for (const p of res.pages) {
         const text = (p.text || '').trim();
         if (!text) continue;
-        if (isGarbled(text)) { skipped?.push({ file: f.name, page: p.num, reason: 'garbled text (legacy-font encoding)' }); continue; }
-        parsedPages.push({ file: f.name, page: p.num, text });
+        if (isGarbled(text)) { skipped?.push({ file: name, page: p.num, reason: 'garbled text (legacy-font encoding)' }); continue; }
+        parsedPages.push({ file: name, page: p.num, text });
       }
     } finally {
       await parser.destroy?.();
     }
   }
   return parsedPages;
+}
+
+export async function readPages(files, { skipped } = {}) {
+  const items = [];
+  for (const f of files) items.push({ name: f.name, buf: await fs.readFile(resolveFile(f.path)) });
+  return readPagesFromBuffers(items, { skipped });
 }
 
 export async function parserNode(state) {

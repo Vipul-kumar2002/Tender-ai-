@@ -30,7 +30,7 @@ export function estimate(totalCalls, doneCalls, rpm, avgMs = 0, parallel = 1) {
   return Math.round(left * per);
 }
 
-export const STEP_ORDER = ['parser', 'eligibility', 'proofs', 'summary', 'annexures', 'keyFacts', 'compliance', 'annexureFill', 'qa'];
+export const STEP_ORDER = ['parser', 'eligibility', 'proofs', 'annexures', 'keyFacts', 'compliance', 'annexureFill', 'qa'];
 
 export function summarize(progress = [], { rpm = 5, now = Date.now(), status = 'running' } = {}) {
   const steps = {};

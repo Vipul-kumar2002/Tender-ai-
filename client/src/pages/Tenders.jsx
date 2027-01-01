@@ -1,9 +1,10 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { api, errMsg } from '../lib/api';
 import Header from '../components/Header';
 import CountUp from '../components/CountUp';
 import CompanyPicker from '../components/CompanyPicker';
+import TenderSummary from '../components/TenderSummary';
 
 const STATUS = { analyzed: ['Analyzed', 'pill-green'], analyzing: ['Analyzing', 'pill-blue pill-live'], failed: ['Failed', 'pill-red'], uploaded: ['Uploaded', 'pill-slate'] };
 // Suggest the bidder classification from the company's declarations (same rule as the server).
@@ -23,12 +24,17 @@ export default function Tenders() {
   const [list, setList] = useState([]);
   const [companies, setCompanies] = useState([]);
   const [noType, setNoType] = useState(false);
-  const [f, setF] = useState({ title: '', rfe_number: '', company_id: '', classification: '', service_line_1_category: '', service_line_2_category: '' });
+  const [f, setF] = useState({ title: '', rfe_number: '', company_id: '', classification: '', service_line_1_category: '', service_line_2_category: '', user_notes: '' });
   const [files, setFiles] = useState([]);
   const [err, setErr] = useState('');
   const [busy, setBusy] = useState(false);
   const [reading, setReading] = useState(false);
   const [meta, setMeta] = useState(null); // what the AI read from the PDF
+  const [brief, setBrief] = useState(null); // the full details sheet read from the PDF
+  const [briefLoading, setBriefLoading] = useState(false);
+  const [briefCached, setBriefCached] = useState(false);
+  const [next, setNext] = useState(false); // false = reading the tender / overview, true = company + details form
+  const readId = useRef(0);
   const [auto, setAuto] = useState({}); // fields filled automatically (cleared when the user edits them)
 
   useEffect(() => {
@@ -41,6 +47,7 @@ export default function Tenders() {
     const fd = new FormData();
     Object.entries(f).forEach(([k, v]) => v && fd.append(k, v));
     files.forEach((x) => fd.append('files', x));
+    if (brief) fd.append('brief', JSON.stringify(brief));
     setBusy(true); setErr('');
     try { const { data } = await api.post('/tenders', fd); nav(`/tenders/${data.id}`); }
     catch (x) { setErr(errMsg(x)); } finally { setBusy(false); }
@@ -49,9 +56,13 @@ export default function Tenders() {
 
   // Choose the PDF first: read the tender and pre-fill whatever the user has not typed yet.
   const pick = async (list) => {
-    setFiles(list); setMeta(null); setErr('');
-    if (!list.length) return;
+    setFiles(list); setMeta(null); setErr(''); setBrief(null); setBriefCached(false); setNext(false);
+    const mine = ++readId.current;
+    if (!list.length) { setBriefLoading(false); return; }
     const fd = new FormData(); list.forEach((x) => fd.append('files', x));
+    // the full details sheet is read in parallel; the form stays usable while it loads
+    setBriefLoading(true);
+    api.post('/tenders/brief-preview', fd).then((r) => { if (readId.current === mine) { setBrief(r.data.brief || null); setBriefCached(!!r.data.cached); } }).catch(() => {}).finally(() => { if (readId.current === mine) setBriefLoading(false); });
     setReading(true);
     try {
       const { data } = await api.post('/tenders/prefill', fd);
@@ -59,6 +70,14 @@ export default function Tenders() {
       setF((cur) => ({ ...cur, title: cur.title || data.title || '', rfe_number: cur.rfe_number || data.rfe_number || '' }));
       setAuto((a) => ({ ...a, title: !f.title && !!data.title, rfe_number: !f.rfe_number && !!data.rfe_number }));
     } catch (x) { setErr(`Could not read the tender automatically (${errMsg(x)}). You can type the details yourself.`); } finally { setReading(false); }
+  };
+
+  // Ignore the saved copy and read the PDFs with AI again.
+  const rereadBrief = () => {
+    const mine = ++readId.current;
+    const fd = new FormData(); files.forEach((x) => fd.append('files', x));
+    setBrief(null); setBriefCached(false); setBriefLoading(true);
+    api.post('/tenders/brief-preview?refresh=1', fd).then((r) => { if (readId.current === mine) setBrief(r.data.brief || null); }).catch(() => {}).finally(() => { if (readId.current === mine) setBriefLoading(false); });
   };
 
   const pickCompany = async (e) => {
@@ -74,10 +93,10 @@ export default function Tenders() {
   };
 
   return (
-    <div className="app-bg min-h-screen">
+    <div className="app-bg min-h-screen lg:pl-64">
       <Header />
       <main className="page mx-auto max-w-5xl space-y-6 p-6">
-        <div className="grid gap-4 sm:grid-cols-3">
+        <div className={`grid gap-4 sm:grid-cols-3 ${next ? 'hidden' : ''}`}>
           {[['Total tenders', list.length, 'from-indigo-500 to-violet-500'], ['Analyzed', list.filter((t) => t.status === 'analyzed').length, 'from-emerald-500 to-teal-500'], ['In progress', list.filter((t) => t.status === 'analyzing').length, 'from-sky-500 to-cyan-500']].map(([l, n, g], i) => (
             <div key={l} className="card relative overflow-hidden p-5" style={{ animationDelay: `${i * 0.07}s` }}>
               <div className={`absolute -right-6 -top-6 h-24 w-24 rounded-full bg-gradient-to-br ${g} opacity-20 blur-xl`} />
@@ -103,8 +122,8 @@ export default function Tenders() {
           <div className="space-y-6 p-6">
             {err && <p className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-600">{err}</p>}
 
-            {/* 1 - PDF */}
-            <div>
+            {/* page 1 - PDF + overview */}
+            <div className={next ? 'hidden' : ''}>
               <label className="label">Tender PDFs <span className="font-normal text-slate-400">(eligibility + annexures, up to 6)</span></label>
               <label className={`relative flex cursor-pointer items-center gap-4 overflow-hidden rounded-2xl border-2 border-dashed px-5 py-5 transition ${files.length ? 'border-indigo-300 bg-indigo-50/40' : 'border-slate-300 bg-slate-50/60 hover:border-indigo-400 hover:bg-indigo-50/50'}`}>
                 {reading && <span className="rb-sweep pointer-events-none absolute inset-y-0 w-1/3 bg-gradient-to-r from-transparent via-indigo-200/60 to-transparent" />}
@@ -117,7 +136,9 @@ export default function Tenders() {
                 <input type="file" multiple accept=".pdf" required className="sr-only" onChange={(e) => pick([...e.target.files])} />
               </label>
 
-              {meta && (meta.organisation || meta.bid_deadline || meta.emd) && (
+              {meta?.duplicate_of && <p className="mt-3 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800">⚠ This tender number is already uploaded: <Link className="font-semibold underline" to={`/tenders/${meta.duplicate_of.id}`}>{meta.duplicate_of.title || `Tender #${meta.duplicate_of.id}`}</Link>. Upload again only if it is a different bid.</p>}
+              {!next && (briefLoading || brief) && <div className="mt-3"><TenderSummary readonly tender={null} fallbackRef={f.rfe_number} blueprint={{ summary: brief }} status={briefLoading ? 'pending' : undefined} cachedNote={briefCached} onRefresh={rereadBrief} /></div>}
+              {!next && !briefLoading && !brief && meta && (meta.organisation || meta.bid_deadline || meta.emd) && (
                 <div className="mt-3 animate-fade-up rounded-2xl border border-slate-200 bg-gradient-to-br from-slate-50 to-white p-4">
                   <div className="mb-3 text-xs font-bold uppercase tracking-wider text-slate-400">Found in the tender</div>
                   <div className="grid gap-3 md:grid-cols-2">
@@ -130,7 +151,6 @@ export default function Tenders() {
                       </div>)}
                   </div>
                 </div>)}
-              {meta?.duplicate_of && <p className="mt-3 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800">⚠ This tender number is already uploaded: <Link className="font-semibold underline" to={`/tenders/${meta.duplicate_of.id}`}>{meta.duplicate_of.title || `Tender #${meta.duplicate_of.id}`}</Link>. Upload again only if it is a different bid.</p>}
             </div>
 
             {/* the rest appears only after a PDF is chosen and read */}
@@ -139,7 +159,17 @@ export default function Tenders() {
                 <div className="skeleton h-12" /><div className="skeleton h-20" /><div className="grid gap-4 md:grid-cols-2"><div className="skeleton h-12" /><div className="skeleton h-12" /></div>
                 <p className="text-center text-sm text-slate-400">The AI is reading the tender - the details will appear here in a moment…</p>
               </div>)}
-            {files.length > 0 && !reading && (<div className="animate-fade-up space-y-6">
+            {files.length > 0 && !reading && !next && (
+              <div className="flex items-center justify-between gap-3 border-t border-slate-100 pt-4">
+                <p className="text-xs text-slate-400">{briefLoading ? 'Reading the full details…' : 'Check the details above, then continue.'}</p>
+                <button type="button" className="btn px-6" onClick={() => setNext(true)}>Next →</button>
+              </div>)}
+            {files.length > 0 && !reading && next && (<div className="animate-fade-up space-y-6">
+            <div className="flex items-center gap-3 rounded-xl bg-slate-50 px-4 py-3 ring-1 ring-slate-100">
+              <span className="text-xl">📑</span>
+              <div className="min-w-0 flex-1"><div className="truncate text-sm font-semibold text-slate-800">{files.map((x) => x.name).join(' · ')}</div><div className="text-xs text-slate-500">Details read from the tender</div></div>
+              <button type="button" className="btn-ghost shrink-0" onClick={() => setNext(false)}>← Back</button>
+            </div>
 
             {/* 2 - company */}
             <div>
@@ -161,11 +191,13 @@ export default function Tenders() {
                   {['General', 'MSE', 'Startup'].map((v) => <button type="button" key={v} onClick={() => set('classification')({ target: { value: f.classification === v ? '' : v } })} className={`flex-1 rounded-lg px-3 py-1.5 text-sm font-medium transition ${f.classification === v ? 'bg-white text-indigo-700 shadow' : 'text-slate-500 hover:text-slate-800'}`}>{v}</button>)}
                 </div>
                 {noType && !f.classification && <p className="mt-1 text-xs text-slate-500">Not set in this company's Vault profile (enterprise type / Udyam / DPIIT), so pick it here. Categories are suggested after the analysis.</p>}</div>
-              {[['service_line_1_category', 'Service Line 1 (Website) category'], ['service_line_2_category', 'Service Line 2 (Mobile App) category']].map(([k, l]) => (
-                <div key={k}><label className="label">{l}</label>
-                  <div className="flex flex-wrap gap-1 rounded-xl bg-slate-100 p-1">
-                    {[['Category 1', '1'], ['Category 2', '2'], ['Category 3', '3'], ['Not Applicable', 'N/A']].map(([v, t]) => <button type="button" key={v} title={v} onClick={() => set(k)({ target: { value: f[k] === v ? '' : v } })} className={`min-w-[3rem] flex-1 rounded-lg px-3 py-1.5 text-sm font-medium transition ${f[k] === v ? 'bg-white text-indigo-700 shadow' : 'text-slate-500 hover:text-slate-800'}`}>{t === 'N/A' ? t : `Cat ${t}`}</button>)}
-                  </div></div>))}
+            </div>
+
+            {/* 4 - what the bidder knows */}
+            <div>
+              <label className="label">What do you know about this tender? <span className="font-normal text-slate-400">(optional)</span></label>
+              <textarea className="input" rows={3} maxLength={3000} value={f.user_notes} onChange={set('user_notes')} placeholder="e.g. deadline extended to 20 June, corrigendum issued, EMD exempt for us…" />
+              <p className="mt-1 text-xs text-slate-400">Your note is saved with the tender and Tender Saathi treats it as more up to date than the PDF.</p>
             </div>
 
             <div className="flex items-center justify-between gap-3 border-t border-slate-100 pt-4">
@@ -175,7 +207,7 @@ export default function Tenders() {
             </div>)}
           </div>
         </form>
-        <div className="card overflow-x-auto">
+        <div className={`card overflow-x-auto ${next ? 'hidden' : ''}`}>
           <table className="tbl">
             <thead><tr><th>Title</th><th>Company</th><th>RFE no.</th><th>Status</th><th /></tr></thead>
             <tbody>

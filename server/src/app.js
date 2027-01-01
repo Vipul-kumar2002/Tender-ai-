@@ -8,6 +8,7 @@ import vaultRoutes from './routes/vault.js';
 import tenderRoutes from './routes/tenders.js';
 import agentRoutes from './routes/agents.js';
 import usageRoutes from './routes/usage.js';
+import ttsRoutes from './routes/tts.js';
 import { notFound, errorHandler } from './middleware/error.js';
 
 export const app = express();
@@ -22,5 +23,6 @@ app.use('/api/vault', vaultRoutes);
 app.use('/api/tenders', tenderRoutes);
 app.use('/api/agents', agentRoutes);
 app.use('/api/usage', usageRoutes);
+app.use('/api/tts', ttsRoutes);
 app.use(notFound);
 app.use(errorHandler);

@@ -243,18 +243,10 @@ describe('chat endpoint', () => {
 });
 
 describe('tender summary', () => {
-  it('briefNode returns a cleaned summary and never throws', async () => {
-    process.env.LLM_MOCK = '1';
-    const { briefNode } = await import('../src/agents/extractors/brief.js');
-    const out = await briefNode({ runId: null, parsedPages: [{ file: 'a.pdf', page: 1, text: 'Scope of work: build a portal' }] });
-    expect(out.summary).toEqual({ scope: 'Mock scope' });
-    const bad = await briefNode({ runId: null, parsedPages: null });
-    expect(bad.summary).toBeNull();
-  });
-  it('checkGraph has the summary node and no key facts node', async () => {
+  it('checkGraph has neither the summary nor the key facts node', async () => {
     const { checkGraph } = await import('../src/agents/graph.js');
     const names = Object.keys(checkGraph.getGraph().nodes);
-    expect(names).toContain('extractSummary');
+    expect(names).not.toContain('extractSummary');
     expect(names).not.toContain('extractKeyFacts');
   });
   it('chat context includes the summary', async () => {
@@ -262,5 +254,242 @@ describe('tender summary', () => {
     const run = { extracted_blueprint: { summary: { buyer: 'NICSI', scope: 'Build a portal' }, keyFacts: [] } };
     const { text } = buildContext({ tender: { title: 'T' }, run, vault: { profile: {}, financials: [], certs: [], workforce: {}, projects: [], docs: [] }, pages: [], question: 'scope?' });
     expect(text).toContain('Scope: Build a portal');
+  });
+});
+
+describe('tender details sheet', () => {
+  it('brief schema accepts the portal-style fields and partial data', async () => {
+    const { tenderBriefSchema } = await import('../src/agents/schemas.js');
+    expect(tenderBriefSchema.safeParse({}).success).toBe(true);
+    expect(tenderBriefSchema.safeParse({ tender_id: '2026_X_1', participation: 'Open to all', prebid_response: 'Not stated', emd_mode: 'Online', portal_url: 'https://x.gov.in', pages: [{ field: 'emd', page: 7 }] }).success).toBe(true);
+  });
+  it('details PATCH needs a token, known keys only', async () => {
+    const jwt = (await import('jsonwebtoken')).default;
+    process.env.JWT_SECRET ||= 'test-secret-test-secret-123';
+    const request = (await import('supertest')).default;
+    const { app } = await import('../src/app.js');
+    expect((await request(app).patch('/api/tenders/1/details').send({ emd: 'x' })).status).toBe(401);
+    const t = jwt.sign({ sub: 1, email: 'a@b.c', role: 'admin' }, process.env.JWT_SECRET);
+    const bad = await request(app).patch('/api/tenders/1/details').set('Authorization', `Bearer ${t}`).send({ not_a_field: 'x' });
+    expect(bad.status).toBe(400);
+  });
+  it('chat context lists details and manual values win', async () => {
+    const { buildContext } = await import('../src/services/chat.js');
+    const run = { extracted_blueprint: { summary: { scope: 'Build a portal', emd: 'Rs 1 lakh' }, keyFacts: [] } };
+    const { text } = buildContext({ tender: { title: 'T', manual_details: { emd: 'Rs 2 lakh', portal_url: 'https://p.gov.in' } }, run, vault: { profile: {}, financials: [], certs: [], workforce: {}, projects: [], docs: [] }, pages: [], question: 'emd?' });
+    expect(text).toContain('EMD: Rs 2 lakh');
+    expect(text).toContain('Portal: https://p.gov.in');
+  });
+});
+
+describe('brief at upload', () => {
+  it('makeBrief returns a cleaned summary (mock model) and throws on bad input', async () => {
+    process.env.LLM_MOCK = '1';
+    const { makeBrief } = await import('../src/agents/extractors/brief.js');
+    expect(await makeBrief([{ file: 'a.pdf', page: 1, text: 'Scope: build a portal' }])).toEqual({ scope: 'Mock scope' });
+    await expect(makeBrief(null)).rejects.toThrow();
+  });
+  it('chat context falls back to the upload-time brief', async () => {
+    const { buildContext } = await import('../src/services/chat.js');
+    const { text } = buildContext({ tender: { title: 'T', brief: { scope: 'Read at upload' } }, run: null, vault: { profile: {}, financials: [], certs: [], workforce: {}, projects: [], docs: [] }, pages: [], question: 'scope?' });
+    expect(text).toContain('Scope: Read at upload');
+  });
+});
+
+describe('brief preview at upload', () => {
+  it('readPagesFromBuffers reads text from a generated PDF', async () => {
+    const { PDFDocument, StandardFonts } = await import('pdf-lib');
+    const doc = await PDFDocument.create();
+    const font = await doc.embedFont(StandardFonts.Helvetica);
+    doc.addPage().drawText('Scope of work: build a portal for the department', { x: 40, y: 700, size: 12, font });
+    const buf = Buffer.from(await doc.save());
+    const { readPagesFromBuffers } = await import('../src/agents/parser.js');
+    const pages = await readPagesFromBuffers([{ name: 't.pdf', buf }]);
+    expect(pages).toHaveLength(1);
+    expect(pages[0].text).toContain('Scope of work');
+  });
+  it('brief-preview needs a token and rejects non-PDF', async () => {
+    const jwt = (await import('jsonwebtoken')).default;
+    process.env.JWT_SECRET ||= 'test-secret-test-secret-123';
+    const request = (await import('supertest')).default;
+    const { app } = await import('../src/app.js');
+    expect((await request(app).post('/api/tenders/brief-preview')).status).toBe(401);
+    const t = jwt.sign({ sub: 1, email: 'a@b.c', role: 'admin' }, process.env.JWT_SECRET);
+    const r = await request(app).post('/api/tenders/brief-preview').set('Authorization', `Bearer ${t}`).attach('files', Buffer.from('hello'), { filename: 'x.txt', contentType: 'text/plain' });
+    expect([400, 415]).toContain(r.status);
+  });
+});
+
+describe('user notes about a tender', () => {
+  const emptyVault = { profile: {}, financials: [], certs: [], workforce: {}, projects: [], docs: [] };
+  it('chat context carries the notes and the prompt says they win over the PDF', async () => {
+    const { buildContext, CHAT_SYSTEM } = await import('../src/services/chat.js');
+    const { text } = buildContext({ tender: { title: 'T', user_notes: 'Deadline extended to 20 June' }, run: null, vault: emptyVault, pages: [], question: 'deadline?' });
+    expect(text).toContain('USER NOTES');
+    expect(text).toContain('Deadline extended to 20 June');
+    expect(CHAT_SYSTEM).toContain('USER NOTES');
+    expect(buildContext({ tender: { title: 'T' }, run: null, vault: emptyVault, pages: [], question: 'x' }).text).not.toContain('USER NOTES');
+  });
+  it('PUT /:id/notes needs a token and rejects text over 3000 chars', async () => {
+    const jwt = (await import('jsonwebtoken')).default;
+    process.env.JWT_SECRET ||= 'test-secret-test-secret-123';
+    const request = (await import('supertest')).default;
+    const { app } = await import('../src/app.js');
+    expect((await request(app).put('/api/tenders/1/notes').send({ user_notes: 'x' })).status).toBe(401);
+    const t = jwt.sign({ sub: 1, email: 'a@b.c', role: 'admin' }, process.env.JWT_SECRET);
+    const big = await request(app).put('/api/tenders/1/notes').set('Authorization', `Bearer ${t}`).send({ user_notes: 'x'.repeat(3001) });
+    expect(big.status).toBe(400);
+  });
+});
+
+describe('vault import from a details PDF', () => {
+  it('clean keeps only well-formed values and never invents', async () => {
+    const { clean } = await import('../src/services/vaultImport.js');
+    const c = clean({ profile: { pan: 'abcde1234f', gstin: 'bad', cin: 'Not stated', incorporation_date: '12/05/2019' }, financials: [{ fy_year: '2023-24', turnover_lakhs: 120 }, { fy_year: 'x' }], projects: [{ client_name: '' }] });
+    expect(c.profile).toEqual({ pan: 'ABCDE1234F' });
+    expect(c.financials).toEqual([{ fy_year: '2023-24', turnover_lakhs: 120 }]);
+    expect(c.projects).toEqual([]);
+  });
+  it('diffImport marks new / fill / changed / same and ignores empty values', async () => {
+    const { diffImport } = await import('../src/services/vaultImport.js');
+    const cur = { profile: { legal_name: 'Acme', pan: null, cin: 'U1' }, financials: [{ id: 1, fy_year: '2022-23', turnover_lakhs: 100, net_worth_lakhs: null }, { id: 2, fy_year: '2021-22', turnover_lakhs: 50 }], certifications: [], workforce: null, projects: [] };
+    const inc = { profile: { legal_name: 'Acme', pan: 'ABCDE1234F', cin: 'U2' }, financials: [{ fy_year: '2022-23', turnover_lakhs: 100, net_worth_lakhs: 40 }, { fy_year: '2021-22', turnover_lakhs: 55 }, { fy_year: '2023-24', turnover_lakhs: 200 }], certifications: [], workforce: {}, projects: [] };
+    const items = Object.fromEntries(diffImport(cur, inc).map((i) => [i.id, i]));
+    expect(items.profile.status).toBe('changed');
+    expect(items.profile.changes.map((c) => [c.field, c.kind])).toEqual([['pan', 'fill'], ['cin', 'changed']]);
+    expect(items['fin:2022-23'].status).toBe('fill');
+    expect(items['fin:2021-22'].status).toBe('changed');
+    expect(items['fin:2023-24'].status).toBe('new');
+  });
+  it('apply then restore brings the old vault back (real DB, cleaned up after)', async () => {
+    const { query, pool } = await import('../src/db/pool.js');
+    const { applyImport, snapshot, restoreSnapshot } = await import('../src/services/vaultImport.js');
+    const cid = (await query(`INSERT INTO company_profile(legal_name, cin) VALUES ('ZZ Test Co','OLD') RETURNING id`)).rows[0].id;
+    try {
+      await query(`INSERT INTO company_financials(fy_year,turnover_lakhs,company_id) VALUES ('2022-23',100,$1)`, [cid]);
+      const before = await snapshot(pool, cid);
+      const inc = { profile: { cin: 'NEW' }, financials: [{ fy_year: '2022-23', turnover_lakhs: 150 }, { fy_year: '2023-24', turnover_lakhs: 200 }], certifications: [{ cert_type: 'ISO 9001', valid_till: '2027-01-31' }], workforce: { total_payroll_1yr_plus: 40 }, projects: [{ client_name: 'NIC', po_wo_no: 'WO/1' }] };
+      const db = await pool.connect();
+      try { await db.query('BEGIN'); expect(await applyImport(db, cid, inc, ['profile', 'fin:2022-23', 'fin:2023-24', 'cert:iso 9001', 'workforce', 'proj:po:wo/1'])).toBe(6); await db.query('COMMIT'); } finally { db.release(); }
+      const after = await snapshot(pool, cid);
+      expect(after.profile.cin).toBe('NEW');
+      expect(after.financials).toHaveLength(2);
+      expect(after.certifications[0].valid_till).toBe('2027-01-31');
+      expect(after.workforce.total_payroll_1yr_plus).toBe(40);
+      expect(after.projects).toHaveLength(1);
+      const db2 = await pool.connect();
+      try { await db2.query('BEGIN'); await restoreSnapshot(db2, cid, before); await db2.query('COMMIT'); } finally { db2.release(); }
+      const back = await snapshot(pool, cid);
+      expect(back.profile.cin).toBe('OLD');
+      expect(back.financials.map((x) => [x.fy_year, Number(x.turnover_lakhs)])).toEqual([['2022-23', 100]]);
+      expect(back.certifications).toHaveLength(0);
+      expect(back.projects).toHaveLength(0);
+    } finally { await query('DELETE FROM company_profile WHERE id=$1', [cid]); }
+  });
+  it('import and version routes need a token and an admin', async () => {
+    const jwt = (await import('jsonwebtoken')).default;
+    process.env.JWT_SECRET ||= 'test-secret-test-secret-123';
+    const request = (await import('supertest')).default;
+    const { app } = await import('../src/app.js');
+    expect((await request(app).post('/api/vault/import/preview')).status).toBe(401);
+    expect((await request(app).get('/api/vault/versions')).status).toBe(401);
+    const user = jwt.sign({ sub: 2, email: 'u@b.c', role: 'user' }, process.env.JWT_SECRET);
+    expect((await request(app).post('/api/vault/import/preview').set('Authorization', `Bearer ${user}`)).status).toBe(403);
+    expect((await request(app).post('/api/vault/versions/1/restore').set('Authorization', `Bearer ${user}`)).status).toBe(403);
+  });
+});
+
+describe('brief schema is Gemini-safe', () => {
+  it('has no propertyNames (z.record) anywhere in its JSON schema', async () => {
+    const { z } = await import('zod');
+    const { briefSchema } = await import('../src/agents/schemas.js');
+    expect(JSON.stringify(z.toJSONSchema(briefSchema))).not.toContain('propertyNames');
+  });
+  it('turns the pages list into a field -> page map', async () => {
+    process.env.LLM_MOCK = '1';
+    const { clean } = await import('../src/agents/extractors/brief.js');
+    expect(clean({ emd: 'x', pages: [{ field: 'emd', page: 7 }, { field: '', page: 1 }] })).toEqual({ emd: 'x', pages: { emd: 7 } });
+  });
+});
+
+describe('read cache (same PDF, no second AI call)', () => {
+  it('hashFiles ignores order and differs for different content', async () => {
+    const { hashFiles } = await import('../src/services/readCache.js');
+    const a = Buffer.from('aaa'); const b = Buffer.from('bbb');
+    expect(hashFiles([a, b])).toBe(hashFiles([b, a]));
+    expect(hashFiles([a])).not.toBe(hashFiles([b]));
+  });
+  it('brief-preview serves the saved copy the second time', async () => {
+    process.env.LLM_MOCK = '1';
+    const jwt = (await import('jsonwebtoken')).default;
+    process.env.JWT_SECRET ||= 'test-secret-test-secret-123';
+    const request = (await import('supertest')).default;
+    const { app } = await import('../src/app.js');
+    const { PDFDocument, StandardFonts } = await import('pdf-lib');
+    const doc = await PDFDocument.create();
+    const font = await doc.embedFont(StandardFonts.Helvetica);
+    doc.addPage().drawText('Cache test ' + Date.now(), { x: 40, y: 700, size: 12, font });
+    const buf = Buffer.from(await doc.save());
+    const t = jwt.sign({ sub: 1, email: 'a@b.c', role: 'admin' }, process.env.JWT_SECRET);
+    const go = (qs = '') => request(app).post('/api/tenders/brief-preview' + qs).set('Authorization', `Bearer ${t}`).attach('files', buf, { filename: 'x.pdf', contentType: 'application/pdf' });
+    const first = await go();
+    expect(first.body.cached).toBe(false);
+    expect(first.body.brief).toBeTruthy();
+    const second = await go();
+    expect(second.body.cached).toBe(true);
+    expect(second.body.brief).toEqual(first.body.brief);
+    expect((await go('?refresh=1')).body.cached).toBe(false);
+  });
+});
+
+describe('MSE / Startup benefits in the brief', () => {
+  it('clean keeps a short list and drops empties', async () => {
+    const { clean } = await import('../src/agents/extractors/brief.js');
+    const out = clean({ scope: 'x', msme_benefits: [{ benefit: 'EMD exemption', how: 'Bid Securing Declaration' }, { benefit: '' }, { benefit: 'Not stated' }, { benefit: 'Separate ranking' }] });
+    expect(out.msme_benefits).toEqual([{ benefit: 'EMD exemption', how: 'Bid Securing Declaration' }, { benefit: 'Separate ranking' }]);
+    expect(clean({ scope: 'x', msme_benefits: [] }).msme_benefits).toBeUndefined();
+  });
+});
+
+describe('Tender Saathi answers only what is asked', () => {
+  it('greetings and thanks get one short line without an AI call', async () => {
+    const { smallTalk } = await import('../src/services/chat.js');
+    expect(smallTalk('namaste')).toMatch(/^Namaste!/);
+    expect(smallTalk('Hello!!')).toMatch(/^Hello!/);
+    expect(smallTalk('thank you.')).toMatch(/welcome/i);
+    expect(smallTalk('dhanyavad')).toMatch(/Koi baat nahi/);
+    expect(smallTalk('bid deadline kya hai?')).toBeNull();
+    expect(smallTalk('namaste, is the result yes?')).toBeNull();
+  });
+  it('the system prompt tells the model not to volunteer extra information', async () => {
+    const { CHAT_SYSTEM } = await import('../src/services/chat.js');
+    expect(CHAT_SYSTEM).toContain('Answer exactly what the user asked');
+    expect(CHAT_SYSTEM).toContain('Do NOT mention the eligibility result');
+  });
+});
+
+describe('voice route', () => {
+  it('needs a token and validates the text', async () => {
+    const jwt = (await import('jsonwebtoken')).default;
+    process.env.JWT_SECRET ||= 'test-secret-test-secret-123';
+    const request = (await import('supertest')).default;
+    const { app } = await import('../src/app.js');
+    expect((await request(app).post('/api/tts').send({ text: 'hi' })).status).toBe(401);
+    const t = jwt.sign({ sub: 1, email: 'a@b.c', role: 'admin' }, process.env.JWT_SECRET);
+    expect((await request(app).post('/api/tts').set('Authorization', `Bearer ${t}`).send({ text: '' })).status).toBe(400);
+  });
+});
+
+describe('chat answer text', () => {
+  it('never includes the model reasoning parts', async () => {
+    const { answerText } = await import('../src/services/llm.js');
+    expect(answerText([{ type: 'text', text: 'Let me think...', thought: true }, { type: 'text', text: 'Theek hai!' }])).toBe('Theek hai!');
+    expect(answerText([{ type: 'thinking', thinking: 'secret' }, { type: 'text', text: 'Hello' }])).toBe('Hello');
+    expect(answerText('plain')).toBe('plain');
+  });
+  it('"nothing for now" style replies are small talk', async () => {
+    const { smallTalk } = await import('../src/services/chat.js');
+    expect(smallTalk('Nahin Abhi To Kuchh Nahin')).toMatch(/Koi baat nahi/);
+    expect(smallTalk('no thanks')).toMatch(/welcome/i);
   });
 });

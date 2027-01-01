@@ -5,7 +5,6 @@ import { eligibilityNode } from './extractors/eligibility.js';
 import { proofsNode } from './extractors/proofs.js';
 import { annexuresNode } from './extractors/annexures.js';
 import { keyFactsNode } from './extractors/keyFacts.js';
-import { briefNode } from './extractors/brief.js';
 import { complianceNode } from './compliance.js';
 import { annexureFillNode } from './annexureFill.js';
 import { qaNode } from './qa.js';
@@ -27,24 +26,22 @@ const wrap = (name, fn) => async (state) => {
 
 const N = {
   parser: ['parser', parserNode], extractEligibility: ['eligibility', eligibilityNode], extractProofs: ['proofs', proofsNode],
-  extractSummary: ['summary', briefNode], extractAnnexures: ['annexures', annexuresNode], extractKeyFacts: ['keyFacts', keyFactsNode], complianceCheck: ['compliance', complianceNode],
+  extractAnnexures: ['annexures', annexuresNode], extractKeyFacts: ['keyFacts', keyFactsNode], complianceCheck: ['compliance', complianceNode],
   fillAnnexures: ['annexureFill', annexureFillNode], qaAudit: ['qa', qaNode],
 };
 const nodes = (...names) => names.reduce((g, n) => g.addNode(n, wrap(N[n][0], N[n][1])), new StateGraph(State));
 
 // Step 1 of a run: read the tender, find the eligibility rules and check them against the Vault. Then it stops
 // so the user can see match / mismatch before any money is spent on the annexures.
-export const checkGraph = nodes('parser', 'extractEligibility', 'extractProofs', 'extractSummary', 'complianceCheck')
+export const checkGraph = nodes('parser', 'extractEligibility', 'extractProofs', 'complianceCheck')
   .addEdge(START, 'parser')
   .addEdge('parser', 'extractEligibility')
   .addEdge('parser', 'extractProofs')
-  .addEdge('parser', 'extractSummary')
   .addEdge(['extractEligibility', 'extractProofs'], 'complianceCheck')
   .addEdge('complianceCheck', END)
-  .addEdge('extractSummary', END)
   .compile();
 
-// Step 2 (after the user says continue): annexures + key facts, auto-fill, QA (the summary was done in step 1). The eligibility results are passed in.
+// Step 2 (after the user says continue): annexures + key facts, auto-fill, QA (the tender details sheet is read when the PDF is chosen). The eligibility results are passed in.
 export const fillGraph = new StateGraph(State)
   .addNode('loadPages', async (state) => parserNode(state))
   .addNode('extractAnnexures', wrap('annexures', annexuresNode))
@@ -66,8 +63,7 @@ export const graph = nodes(...Object.keys(N))
   .addEdge('parser', 'extractProofs')
   .addEdge('parser', 'extractAnnexures')
   .addEdge('parser', 'extractKeyFacts')
-  .addEdge('parser', 'extractSummary')
-  .addEdge(['extractEligibility', 'extractProofs', 'extractAnnexures', 'extractKeyFacts', 'extractSummary'], 'complianceCheck')
+  .addEdge(['extractEligibility', 'extractProofs', 'extractAnnexures', 'extractKeyFacts'], 'complianceCheck')
   .addEdge('complianceCheck', 'fillAnnexures')
   .addEdge('fillAnnexures', 'qaAudit')
   .addEdge('qaAudit', END)

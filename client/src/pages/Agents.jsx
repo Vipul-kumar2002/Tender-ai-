@@ -6,7 +6,7 @@ import GraphView, { useLive } from '../components/GraphView';
 import NodeDrawer from '../components/NodeDrawer';
 import ToolsTab from '../components/ToolsTab';
 
-const STAGE = { read: 'from-sky-500 to-cyan-500', extract: 'from-indigo-500 to-violet-500', decide: 'from-amber-500 to-orange-500', fill: 'from-emerald-500 to-teal-500', check: 'from-rose-500 to-pink-500' };
+const STAGE = { read: 'from-sky-500 to-cyan-500', extract: 'from-indigo-500 to-violet-500', decide: 'from-amber-500 to-orange-500', fill: 'from-emerald-500 to-teal-500', check: 'from-rose-500 to-pink-500', intake: 'from-fuchsia-500 to-pink-500' };
 
 function PipelineNode({ a, onClick }) {
   return (
@@ -16,8 +16,6 @@ function PipelineNode({ a, onClick }) {
         <span className={`grid h-6 w-6 place-items-center rounded-md bg-gradient-to-br text-xs font-bold text-white ${STAGE[a.stage]}`}>{a.step}</span>
         <span className="text-sm font-semibold leading-tight">{a.name}</span>
       </div>
-      <span className={`pill mt-2 ${a.uses_llm ? 'pill-blue' : 'pill-slate'}`}>{a.uses_llm ? 'Gemini' : 'Rule based'}</span>
-      {a.tools.filter((t) => t.enabled).length > 0 && <span className="ml-1.5 text-[11px] font-medium text-emerald-600">🔧 {a.tools.filter((t) => t.enabled).length}</span>}
     </button>
   );
 }
@@ -36,10 +34,11 @@ function Pipeline({ agents, go }) {
         <PipelineNode a={g('parser')} onClick={go} /><Arrow />
         <div className="flex w-full min-w-[9rem] flex-col gap-2 rounded-xl border border-dashed border-indigo-200 bg-indigo-50/40 p-2">
           <div className="text-center text-[10px] font-semibold uppercase tracking-wide text-indigo-500">run in parallel</div>
-          <PipelineNode a={g('eligibility')} onClick={go} /><PipelineNode a={g('proofs')} onClick={go} /><PipelineNode a={g('summary')} onClick={go} /><PipelineNode a={g('annexures')} onClick={go} /><PipelineNode a={g('keyFacts')} onClick={go} />
+          <PipelineNode a={g('eligibility')} onClick={go} /><PipelineNode a={g('proofs')} onClick={go} /><PipelineNode a={g('annexures')} onClick={go} /><PipelineNode a={g('keyFacts')} onClick={go} />
         </div>
         <Arrow /><PipelineNode a={g('compliance')} onClick={go} /><Arrow /><PipelineNode a={g('annexureFill')} onClick={go} /><Arrow /><PipelineNode a={g('qa')} onClick={go} />
       </div>
+      <p className="mt-3 text-xs text-slate-500">Not in this run: <b>Tender Details Reader</b> reads the overview when the PDF is chosen on the New tender form (see its card below).</p>
     </div>
   );
 }
@@ -120,8 +119,6 @@ function AgentCard({ a, canEdit, safety, onChanged, open, setOpen }) {
             <div>
               <h3 className="text-lg font-bold tracking-tight">{a.name}</h3>
               <div className="mt-1 flex flex-wrap items-center gap-2">
-                <span className={`pill ${a.uses_llm ? 'pill-blue' : 'pill-slate'}`}>{a.uses_llm ? 'Uses Gemini' : 'Rule based'}</span>
-                {a.model && <span className="font-mono text-xs text-slate-500">{a.model}</span>}
                 {a.customised && <span className="pill pill-amber">Customised</span>}
                 {a.last_run && <span className="text-xs text-slate-500">Last run: {a.last_run.status}{a.last_run.seconds != null ? ` in ${a.last_run.seconds}s` : ''}</span>}
               </div>
@@ -188,7 +185,7 @@ export default function Agents() {
   const changed = (row) => setData((d) => ({ ...d, agents: d.agents.map((a) => (a.key === row.key ? row : a)) }));
 
   return (
-    <div className="app-bg min-h-screen">
+    <div className="app-bg min-h-screen lg:pl-64">
       <Header />
       <main className="page mx-auto max-w-6xl space-y-6 p-6">
         <div>

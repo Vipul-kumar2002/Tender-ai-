@@ -7,6 +7,7 @@ import ProfileForm from '../components/vault/ProfileForm';
 import CrudTable from '../components/vault/CrudTable';
 import WorkforceForm from '../components/vault/WorkforceForm';
 import DocumentsUploader from '../components/vault/DocumentsUploader';
+import ImportPanel from '../components/vault/ImportPanel';
 
 const SPEC_TEMPLATE = JSON.stringify({
   users_onboarded: '', concurrent_users: '', integrations_count: '', integration_details: '', architecture: '', deployment_scale: '',
@@ -44,9 +45,8 @@ const projects = {
   fields: [
     { name: 'client_name', label: 'Client name', required: true },
     { name: 'project_name', label: 'Project name' },
-    { name: 'description', label: 'Brief description / scope' },
+    { name: 'description', label: 'Brief description / scope', type: 'textarea', rows: 3 },
     { name: 'service_line', label: 'Service line (Website / Mobile Application)' },
-    { name: 'category_claimed', label: 'Category claimed (1 / 2 / 3)' },
     { name: 'client_type', label: 'Client type (Government / PSU / SPSU / Private)' },
     { name: 'client_address', label: 'Client address' },
     { name: 'client_contact', label: 'Client contact (name, designation, phone, email)' },
@@ -66,12 +66,13 @@ const projects = {
     { name: 'wo_path', label: 'Work order', type: 'file', category: 'project' },
     { name: 'completion_path', label: 'Completion certificate', type: 'file', category: 'project' },
     { name: 'gst_invoice_path', label: 'GST invoice', type: 'file', category: 'project' },
+    { name: 'agreement_path', label: 'Agreement copy', type: 'file', category: 'project' },
   ],
 };
 
 const TABS = [
   ['profile', 'Profile'], ['financials', 'Financials'], ['certifications', 'Certifications'],
-  ['workforce', 'Workforce'], ['projects', 'Projects'], ['documents', 'Documents'],
+  ['workforce', 'Workforce'], ['projects', 'Projects'], ['documents', 'Company Document'],
 ];
 
 function CompanyBar({ companies, current, onPick, onChanged, isAdmin }) {
@@ -121,6 +122,7 @@ export default function Vault() {
   const [tab, setTab] = useState('profile');
   const [companies, setCompanies] = useState([]);
   const [current, setCurrent] = useState(getCompanyId());
+  const [reload, setReload] = useState(0); // bumped after an import / restore so the tabs load the new data
 
   const loadCompanies = useCallback(async () => {
     const { data } = await api.get('/vault/companies');
@@ -131,22 +133,23 @@ export default function Vault() {
   const pick = (id) => setCurrent(String(id));
   // Must be in place BEFORE the tabs below mount and fetch (their requests read it). Idempotent.
   if (current) setCompanyId(current);
-  if (!companies.length) return <div className="app-bg min-h-screen"><Header /><p className="p-8 text-slate-500">Loading companies…</p></div>;
+  if (!companies.length) return <div className="app-bg min-h-screen lg:pl-64"><Header /><p className="p-8 text-slate-500">Loading companies…</p></div>;
 
   return (
-    <div className="app-bg min-h-screen">
+    <div className="app-bg min-h-screen lg:pl-64">
       <Header />
       <div className="mx-auto max-w-6xl px-6 pt-6 animate-fade-up">
         <h2 className="text-2xl font-extrabold tracking-tight">Company Vault</h2>
         <p className="text-sm text-slate-500">Each company keeps its own profile, financials, certificates, projects and documents. Pick the company, then choose it again when you create a tender.</p>
         <CompanyBar companies={companies} current={current} onPick={pick} onChanged={loadCompanies} isAdmin={isAdmin} />
+        <ImportPanel key={current} isAdmin={isAdmin} onChanged={() => { loadCompanies(); setReload((n) => n + 1); }} />
         <nav className="mt-4 flex w-fit max-w-full gap-1 overflow-x-auto rounded-xl bg-white/80 p-1 ring-1 ring-slate-900/5 backdrop-blur">
           {TABS.map(([k, l]) => (
             <button key={k} onClick={() => setTab(k)} className={`tab whitespace-nowrap ${tab === k ? 'tab-active' : 'hover:bg-slate-100'}`}>{l}</button>
           ))}
         </nav>
       </div>
-      <main key={`${current}-${tab}`} className="mx-auto max-w-6xl animate-fade-up p-6">
+      <main key={`${current}-${tab}-${reload}`} className="mx-auto max-w-6xl animate-fade-up p-6">
         {!isAdmin && <p className="mb-4 text-sm bg-amber-50 border border-amber-200 text-amber-800 rounded px-3 py-2">Read-only: only administrators can edit the vault.</p>}
         {tab === 'profile' && <ProfileForm canEdit={isAdmin} onSaved={loadCompanies} />}
         {tab === 'financials' && <CrudTable key="f" cfg={financials} canEdit={isAdmin} />}

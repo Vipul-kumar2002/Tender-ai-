@@ -9,13 +9,13 @@ import { TOOLS, TOOL_BY_KEY } from './tools.js';
 // admins can override the editable part from the UI (stored in agent_prompts).
 export const AGENTS = [
   {
-    key: 'parser', name: 'PDF Parser', step: 1, uses_llm: false, stage: 'read',
+    key: 'parser', name: 'Tender Analyzer', step: 1, uses_llm: false, stage: 'read',
     role: 'Reads every page of the uploaded tender PDFs and extracts the text with [file p.N] page markers. Also estimates how many AI calls the run will need.',
     inputs: ['Tender PDF(s)'], outputs: ['Page text', 'Call estimate'],
     notes: 'Rule based. Scanned (image-only) PDFs are not supported yet.', builtin: ['pdf-parse (text)', 'pdf.js (page layout)'],
   },
   {
-    key: 'eligibility', name: 'Eligibility Extractor', step: 2, uses_llm: true, stage: 'extract',
+    key: 'eligibility', name: 'Eligibility Checker', step: 2, uses_llm: true, stage: 'extract',
     role: 'Finds the Pre-Qualification (PQ) and Technical Qualification (TQ) criteria: turnover, net worth, projects, certifications. Converts amounts to INR lakhs and notes which category each applies to.',
     inputs: ['Page text'], outputs: ['PQ / TQ criteria list'],
     tools: ['lakhs_converter', 'search_tender_pdf'], default_tools: ['lakhs_converter'],
@@ -23,15 +23,15 @@ export const AGENTS = [
 For each requirement choose the best check_type; use 'other' when none fits and 'declaration' for self-declarations. Convert amounts to INR lakhs (1 crore = 100 lakhs). Put category/service-line applicability in applies_to. Fill ONLY the threshold/cert fields that are relevant to the chosen check_type and omit all others. Set section to the heading the criterion appears under in the document (copy it, never invent one; omit if none).`,
   },
   {
-    key: 'proofs', name: 'Proof Rules Extractor', step: 3, uses_llm: true, stage: 'extract',
+    key: 'proofs', name: 'Proof Finder', step: 3, uses_llm: true, stage: 'extract',
     role: 'Finds supporting-document rules: CA certificates with UDIN, ISO/CMMI verification, stamp paper value, GST invoices, work orders, completion certificates and anything that needs a physical signature.',
     inputs: ['Page text'], outputs: ['Proof / document rules'],
     tools: ['search_tender_pdf'], default_tools: [],
     default_prompt: `You extract supporting-document and proof rules from tender documents: CA certificates with UDIN, ISO/CMMI verification screenshots, stamp paper values (e.g. Rs 100 non-judicial), GST invoices, work orders, completion certificates, and anything needing a physical/offline signature.`,
   },
   {
-    key: 'summary', name: 'Tender Summary', step: 4, uses_llm: true, stage: 'extract',
-    role: 'One small call on the first pages of the tender: what it is about (scope), who the buyer is, and the headline numbers (bid deadline, pre-bid meeting, EMD, validity, value). It runs next to the eligibility extractor and shows on the "Tender at a glance" card.',
+    key: 'summary', name: 'Tender Details Reader', step: 4, uses_llm: true, stage: 'intake',
+    role: 'Runs when the PDF is chosen on the New tender form, not during the analysis. One small call on the first pages of the tender: what it is about (scope), who the buyer is, and the tender details sheet (tender ID, participation, dates, pre-bid, value, fee, EMD, submission mode). The result is saved with the tender (and cached by file) and shows as the Tender details overview.',
     inputs: ['First pages of the tender'], outputs: ['Scope summary + headline numbers'],
     tools: [], default_tools: [],
     default_prompt: `You read Indian government tender documents (NICSI RFE, GeM, eProcure, corrigenda) and write a short brief for a busy bid manager. Fill only what the text states:
@@ -40,7 +40,13 @@ For each requirement choose the best check_type; use 'other' when none fits and 
 - deliverables: up to 6 short items.
 - contract_period and estimated_value as printed.
 - bid_deadline, pre_bid_meeting, emd (with exemptions for MSE / Startup if stated), bid_validity: copy the value exactly as printed.
-- pages: the page number where each field was found, e.g. {"emd": 7, "bid_deadline": 2}.
+- tender_id, reference_no, tender_type, participation (Open to all / Limited / Empanelment), category (Works / Services / Goods), form_of_contract.
+- location, authority_name, authority_address.
+- published_date, pre_bid_meeting (date), prebid_mode (online / offline, place or link), prebid_response (are replies to pre-bid queries published or available; "Not stated" if the text does not say), clarification_end, bid_opening_date.
+- tender_fee, fee_mode, emd_mode, emd_exemption, submission_mode, covers, portal_url (only if a web address is printed).
+- msme_benefits: every benefit the tender gives to MSE / MSME / Startup bidders (EMD or fee exemption, relaxed eligibility, price or purchase preference, separate ranking or panel seats), at most 6 items; each has benefit (short) and how (how to claim it and the proof needed, e.g. Udyam certificate). Leave the list empty if the tender gives none.
+- estimated_value is the tender value; contract_period is the period of work / contract.
+- pages: the page number where each field was found, as a list like [{"field":"emd","page":7},{"field":"bid_deadline","page":2}].
 If a corrigendum or revised date supersedes an older one, use the latest. Never guess: omit any field the text does not support.`,
   },
   {
@@ -68,7 +74,7 @@ Allowed project_field values: {{project_fields}}.
 Mark requires_manual_signature true when the form needs a signature, seal, stamp paper or CA/CTO certification.`,
   },
   {
-    key: 'keyFacts', name: 'Key Facts Extractor', step: 6, uses_llm: true, stage: 'extract',
+    key: 'keyFacts', name: 'Tender Extractor', step: 6, uses_llm: true, stage: 'extract',
     role: 'Pulls out what a bid manager must not miss: deadlines and meeting dates, EMD / security deposit / PBG / fees, bid and contract validity, headline eligibility, how to submit, penalties and contacts. Each fact keeps its page number.',
     inputs: ['Page text'], outputs: ['Key facts list (grouped, with important flags)'],
     tools: ['lakhs_converter', 'search_tender_pdf'], default_tools: [],

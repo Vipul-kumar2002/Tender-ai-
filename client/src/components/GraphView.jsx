@@ -81,7 +81,6 @@ export default function GraphView({ onPick, picked }) {
               <rect width="6" height={H} rx="3" fill={c} />
               <text x="18" y="24" fontSize="12" fontWeight="700" fill="#0f172a">{n.name}</text>
               <text x="18" y="41" fontSize="10.5" fontFamily="ui-monospace,monospace" fill="#64748b">{n.id}</text>
-              <text x="18" y="57" fontSize="10" fontWeight="600" fill={n.uses_llm ? '#2563eb' : '#64748b'}>{n.uses_llm ? '● Gemini' : '● Rules'}{n.tools.length ? `  🔧 ${n.tools.length}` : ''}</text>
               <g transform={`translate(${W - 26},${H / 2 - 13})`}>
                 {st === 'done' && <><circle cx="13" cy="13" r="12" fill="#10b981" /><path d="M7 13l4 4 8-8" stroke="#fff" strokeWidth="2.5" fill="none" strokeLinecap="round" strokeLinejoin="round" /></>}
                 {st === 'running' && <circle cx="13" cy="13" r="10" fill="none" stroke={c} strokeWidth="3" strokeDasharray="30 40"><animateTransform attributeName="transform" type="rotate" from="0 13 13" to="360 13 13" dur="0.9s" repeatCount="indefinite" /></circle>}

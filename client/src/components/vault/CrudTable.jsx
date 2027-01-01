@@ -55,9 +55,10 @@ export default function CrudTable({ cfg, canEdit }) {
           {err && <p className="text-sm text-red-600">{err}</p>}
           <div className="grid md:grid-cols-2 gap-4">
             {cfg.fields.map((f) => (
-              <div key={f.name} className={f.type === 'json' ? 'md:col-span-2' : ''}>
+              <div key={f.name} className={f.type === 'json' || f.type === 'textarea' ? 'md:col-span-2' : ''}>
                 <label className="label">{f.label}</label>
                 {f.type === 'checkbox' ? <input type="checkbox" checked={!!form.values[f.name]} onChange={(e) => set(f.name, e.target.checked)} />
+                  : f.type === 'textarea' ? <textarea className="input min-h-[5.5rem] resize-y leading-relaxed" rows={f.rows || 4} required={f.required} value={form.values[f.name] ?? ''} onChange={(e) => set(f.name, e.target.value)} />
                   : f.type === 'json' ? <textarea className="input font-mono" rows={4} value={form.values[f.name]} onChange={(e) => set(f.name, e.target.value)} />
                   : f.type === 'file' ? <FileField value={form.values[f.name]} category={f.category} label={f.label} onChange={(p) => set(f.name, p)} />
                   : <input className="input" type={f.type || 'text'} step={f.type === 'number' ? 'any' : undefined} required={f.required} value={form.values[f.name] ?? ''} onChange={(e) => set(f.name, e.target.value)} />}

@@ -10,7 +10,7 @@ export function getModel(model = env.GEMINI_MODEL) {
   if (!env.GEMINI_API_KEY) throw new HttpError(400, 'GEMINI_API_KEY is not set in server/.env');
   return new ChatGoogleGenerativeAI({
     apiKey: env.GEMINI_API_KEY, model, temperature: 0, maxRetries: 0,
-    ...(env.GEMINI_THINKING !== 'OFF' && /gemini-3/.test(model) ? { thinkingConfig: { thinkingLevel: env.GEMINI_THINKING } } : {}),
+    ...(env.GEMINI_THINKING !== 'OFF' && /gemini-3/.test(model) ? { thinkingConfig: { thinkingLevel: env.GEMINI_THINKING, includeThoughts: false } } : {}),
   });
 }
 
@@ -20,7 +20,7 @@ async function sleepCancellable(ms, runId) {
   while (Date.now() < end) { checkCancel(runId); await sleep(Math.min(1000, end - Date.now())); }
 }
 
-const MOCK = { eligibility: { criteria: [] }, proofs: { rules: [] }, annexures: { annexures: [] }, keyfacts: { facts: [] }, brief: { summary: { scope: 'Mock scope' } }, tendermeta: {}, fillmap: { mappings: [] } };
+const MOCK = { eligibility: { criteria: [] }, proofs: { rules: [] }, annexures: { annexures: [] }, keyfacts: { facts: [] }, brief: { summary: { scope: 'Mock scope' } }, tendermeta: {}, vaultimport: {}, fillmap: { mappings: [] } };
 
 // Serialises calls so we stay under the plan's requests-per-minute quota.
 let chain = Promise.resolve();
@@ -87,6 +87,12 @@ async function toolRound(system, user, { runId, node, toolCtx }) {
   }
 }
 
+// The visible answer only: Gemini can return its private reasoning ("thought" parts) next to the answer; never show those.
+export function answerText(c) {
+  if (!Array.isArray(c)) return String(c ?? '').trim();
+  return c.filter((x) => x && !x.thought && !/^(thinking|reasoning|thought)$/i.test(x.type || '')).map((x) => (typeof x === 'string' ? x : x.text || '')).join('').trim();
+}
+
 // Plain-text chat call (used by the tender chat). One Gemini call, spaced by the same rate limiter, tokens recorded as node 'chat'.
 export async function chatCall(system, turns, meta = {}) {
   if (process.env.LLM_MOCK === '1') return `MOCK ANSWER (p.1): ${turns.at(-1)?.content?.slice(0, 40) || ''}`;
@@ -96,8 +102,7 @@ export async function chatCall(system, turns, meta = {}) {
   for (let i = 0; i < 3; i++) {
     try {
       const resp = await throttled(() => llm.invoke(msgs, { signal: AbortSignal.timeout(env.GEMINI_CALL_TIMEOUT_S * 1000), callbacks: usageCallbacks({ runId: meta.runId, node: 'chat' }, 'chat') }), null);
-      const c = resp.content;
-      return (Array.isArray(c) ? c.map((x) => x.text || '').join('') : String(c)).trim();
+      return answerText(resp.content);
     } catch (e) {
       last = e;
       if (/\b(401|403)\b|API key not valid|PERMISSION_DENIED/i.test(String(e?.message))) throw e;
@@ -111,6 +116,7 @@ export async function chatCall(system, turns, meta = {}) {
 // meta = { runId, node, toolCtx } so progress can be shown in the UI and tools get their data.
 export async function structured(schema, name, system, user, tries = 5, meta = {}) {
   const { runId, node } = meta;
+  const timeoutS = meta.timeoutS || env.GEMINI_CALL_TIMEOUT_S;
   user += await toolRound(system, user, meta);
   const mock = process.env.LLM_MOCK === '1';
   const llm = mock ? null : getModel().withStructuredOutput(schema, { name });
@@ -120,7 +126,7 @@ export async function structured(schema, name, system, user, tries = 5, meta = {
       const t0 = Date.now();
       const call = () => {
         if (mock) return sleep(Number(process.env.LLM_MOCK_DELAY_MS) || 1500).then(() => MOCK[name] ?? {});
-        return llm.invoke([['system', system], ['human', user]], { signal: AbortSignal.timeout(env.GEMINI_CALL_TIMEOUT_S * 1000), callbacks: usageCallbacks({ runId, node }) });
+        return llm.invoke([['system', system], ['human', user]], { signal: AbortSignal.timeout(timeoutS * 1000), callbacks: usageCallbacks({ runId, node }) });
       };
       let beat;
       const out = await throttled(async () => {
@@ -135,7 +141,7 @@ export async function structured(schema, name, system, user, tries = 5, meta = {
       let e = e0;
       last = e;
       if (/^Cancelled by user/.test(String(e?.message))) throw e;
-      if (e?.name === 'TimeoutError' || /aborted|timed out/i.test(String(e?.message))) e = new Error(`Gemini did not answer within ${env.GEMINI_CALL_TIMEOUT_S}s (timeout)`);
+      if (e?.name === 'TimeoutError' || /aborted|timed out/i.test(String(e?.message))) e = new Error(`Gemini did not answer within ${timeoutS}s (timeout)`);
       if (process.env.DEBUG_LLM) console.log(`[llm] ${name} error try ${i + 1}: ${String(e?.message).slice(0, 160)}`);
       if (/\b(401|403)\b|API key not valid|PERMISSION_DENIED/i.test(String(e?.message))) throw e;
       const wait = retryAfterMs(e);

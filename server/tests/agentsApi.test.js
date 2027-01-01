@@ -58,12 +58,12 @@ describe('agents API', () => {
 });
 
 describe('graph and tools API', () => {
-  it('GET /graph returns the 9 LangGraph nodes with the parallel fan-out', async () => {
+  it('GET /graph returns the 8 LangGraph nodes with the parallel fan-out', async () => {
     const r = await request(app).get('/api/agents/graph').set(auth('bid_manager'));
     expect(r.status).toBe(200);
-    expect(r.body.nodes).toHaveLength(9);
-    expect(r.body.nodes.filter((n) => n.parallel).map((n) => n.id)).toEqual(['extractEligibility', 'extractProofs', 'extractSummary', 'extractAnnexures', 'extractKeyFacts']);
-    expect(r.body.nodes.find((n) => n.id === 'complianceCheck').in).toHaveLength(5);
+    expect(r.body.nodes).toHaveLength(8);
+    expect(r.body.nodes.filter((n) => n.parallel).map((n) => n.id)).toEqual(['extractEligibility', 'extractProofs', 'extractAnnexures', 'extractKeyFacts']);
+    expect(r.body.nodes.find((n) => n.id === 'complianceCheck').in).toHaveLength(4);
   });
   it('trying a tool is admin only and validates input', async () => {
     expect((await request(app).post('/api/agents/tools/lakhs_converter/try').set(auth('bid_manager')).send({ input: 'Rs. 5 crore' })).status).toBe(403);

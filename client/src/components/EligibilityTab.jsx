@@ -1,6 +1,5 @@
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
-import CategoryFit from './CategoryFit';
 
 const HERO = {
   ELIGIBLE: { q: 'YES', grad: 'from-emerald-500 to-teal-500', ico: '✓' },
@@ -13,7 +12,7 @@ const catText = (u) => (u ? [u.sl1 && `Website: ${u.sl1}`, u.sl2 && `Mobile: ${u
 function sentence(e, nAdd, nCannot) {
   if (e.overall === 'ELIGIBLE') return 'You meet every eligibility criterion that can be checked. Finish the hand-done items below and you can bid.';
   if (e.overall === 'ELIGIBLE_AFTER_DATA') return `You do not fail any criterion. ${nAdd} item${nAdd === 1 ? '' : 's'} of data or proof are missing in your Vault. Add them and you become eligible.`;
-  if (e.overall === 'NOT_ELIGIBLE') return `${nCannot} mandatory ${nCannot === 1 ? 'criterion cannot' : 'criteria cannot'} be met with the data you have. See "Cannot be fixed by adding data" below for the options.`;
+  if (e.overall === 'NOT_ELIGIBLE') return `${nCannot} mandatory ${nCannot === 1 ? 'criterion cannot' : 'criteria cannot'} be met with the data you have. See "Major Mismatch" below for the options.`;
   return 'No eligibility criteria were found in this tender.';
 }
 
@@ -73,11 +72,11 @@ export default function EligibilityTab({ eligibility: e, company, tender, run, o
       {(nAdd > 0 || a.cannot.length > 0 || a.manual.length > 0) && (
         <section className="card animate-fade-up space-y-5 p-6">
           <div><h3 className="text-lg font-bold text-slate-800">How to become eligible</h3>
-            <p className="text-sm text-slate-500">{[nAdd && `${nAdd} to add`, a.cannot.length && `${a.cannot.length} you cannot fix by adding data`, a.manual.length && `${a.manual.length} to do by hand`].filter(Boolean).join(' · ')}</p></div>
+            <p className="text-sm text-slate-500">{[nAdd && `${nAdd} minor gap${nAdd === 1 ? '' : 's'}`, a.cannot.length && `${a.cannot.length} major mismatch${a.cannot.length === 1 ? '' : 'es'}`, a.manual.length && `${a.manual.length} important instruction${a.manual.length === 1 ? '' : 's'}`].filter(Boolean).join(' · ')}</p></div>
 
           {nAdd > 0 && (
             <div>
-              <div className="mb-2 flex items-center justify-between"><h4 className="text-sm font-bold text-amber-700">1. Add this to your Vault <span className="font-normal text-slate-400">(you can fix these)</span></h4><Link to="/vault" className="btn-ghost !py-1 text-xs">Open Company Vault →</Link></div>
+              <div className="mb-2 flex items-center justify-between gap-3"><div><h4 className="text-base font-bold text-amber-700">1. Minor Gap</h4><p className="text-xs text-slate-500">You can fix these by adding data in the Vault</p></div><Link to="/vault" className="btn-ghost !py-1 text-xs">Open Company Vault →</Link></div>
               <div className="space-y-3">{a.add.map((g) => (
                 <div key={g.where} className="rounded-xl border border-amber-200 bg-amber-50/60 p-3">
                   <div className="mb-1 text-xs font-bold uppercase tracking-wide text-amber-800">{g.where}</div>
@@ -88,8 +87,8 @@ export default function EligibilityTab({ eligibility: e, company, tender, run, o
 
           {a.cannot.length > 0 && (
             <div>
-              <h4 className="mb-2 text-sm font-bold text-rose-700">2. Cannot be fixed by adding data</h4>
-              <p className="mb-2 rounded-lg bg-rose-50 px-3 py-2 text-sm text-rose-800">{sw.length ? <>Another category has no unmet criterion: <b>{sw.join(' / ')}</b>. Choose it in the category box below.</> : <>Check whether another category of this tender fits{e.category_used?.auto ? '' : ' (change it below)'}; ask if the tender gives an MSE / Startup relaxation you qualify for. If none fits, you cannot meet these criteria.</>}</p>
+              <div className="mb-2"><h4 className="text-base font-bold text-rose-700">2. Major Mismatch</h4><p className="text-xs text-slate-500">These cannot be fixed by adding data</p></div>
+              <p className="mb-2 rounded-lg bg-rose-50 px-3 py-2 text-sm text-rose-800">{sw.length ? <>Another category has no unmet criterion: <b>{sw.join(' / ')}</b>.</> : <>Check whether another category of this tender fits; ask if the tender gives an MSE / Startup relaxation you qualify for. If none fits, you cannot meet these criteria.</>}</p>
               <ul className="space-y-2">{a.cannot.map((r) => (
                 <li key={r.id} className="rounded-xl border border-rose-200 bg-rose-50/60 p-3 text-sm">
                   <div className="text-slate-800">{r.text}{r.source_page != null && <span className="ml-2 text-xs text-slate-400">p.{r.source_page}</span>}</div>
@@ -100,7 +99,7 @@ export default function EligibilityTab({ eligibility: e, company, tender, run, o
           {a.manual.length > 0 && (
             <div>
               <button className="mb-2 flex w-full items-center gap-3 rounded-xl border border-slate-200 bg-slate-50 px-4 py-3 text-left transition hover:border-indigo-300 hover:bg-white hover:shadow-sm" onClick={() => setOpen((o) => ({ ...o, _manual: !o._manual }))}>
-                <span className="min-w-0 flex-1"><span className="block text-sm font-bold text-slate-700">3. Do by hand before submitting <span className="pill pill-slate ml-1">{a.manual.length}</span></span><span className="block text-xs text-slate-500">Declarations, team profiles and papers the tool cannot check for you</span></span>
+                <span className="min-w-0 flex-1"><span className="block text-base font-bold text-slate-700">3. Important Instructions <span className="pill pill-slate ml-1 align-middle">{a.manual.length}</span></span><span className="block text-xs text-slate-500">Declarations, team profiles and papers the tool cannot check for you</span></span>
                 <span className="text-xs font-semibold text-indigo-600">{open._manual ? 'Hide list' : 'Show list'}</span>
                 <span className={`grid h-6 w-6 shrink-0 place-items-center rounded-full bg-white text-slate-500 shadow-sm ring-1 ring-slate-200 transition ${open._manual ? 'rotate-180' : ''}`}><svg className="h-3.5 w-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2.5"><path strokeLinecap="round" strokeLinejoin="round" d="M19 9l-7 7-7-7" /></svg></span>
               </button>
@@ -108,7 +107,6 @@ export default function EligibilityTab({ eligibility: e, company, tender, run, o
             </div>)}
         </section>)}
 
-      <CategoryFit tenderId={tender.id} runId={run.id} companyId={tender.company_id} selected={tender.selected_category} onChanged={onChanged} runStatus={run.status} />
 
       </>)}
       {sub === 'ok' && (<>

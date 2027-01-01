@@ -16,7 +16,6 @@ export default function NodeDrawer({ node, state, onClose, onOpenAgent }) {
         <div>
           <h3 className="text-lg font-bold">{node.name} <code className="ml-1 rounded bg-slate-100 px-1.5 text-xs font-normal text-slate-500">{node.id}</code></h3>
           <div className="mt-1 flex flex-wrap gap-2">
-            <span className={`pill ${node.uses_llm ? 'pill-blue' : 'pill-slate'}`}>{node.uses_llm ? 'Gemini node' : 'Rule based node'}</span>
             {node.parallel && <span className="pill pill-amber">runs in parallel</span>}
             {node.in.length > 1 && <span className="pill pill-slate">waits for {node.in.length} nodes (join)</span>}
           </div>

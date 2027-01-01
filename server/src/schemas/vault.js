@@ -63,6 +63,7 @@ export const projectSchema = z.object({
   wo_path: str,
   completion_path: str,
   gst_invoice_path: str,
+  agreement_path: str,
 }).strict();
 
 export const documentMetaSchema = z.object({
@@ -80,3 +81,17 @@ export const companyCreateSchema = z.object({
   legal_name: z.string().trim().min(2).max(200),
   copy_from: z.coerce.number().int().positive().optional(),
 }).strict();
+
+// ---- Document category master ----
+export const slugCode = (label) => String(label || '').toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '').slice(0, 60);
+export const categoryCreateSchema = z.object({
+  label: z.string().trim().min(2).max(80),
+  description: z.string().trim().max(300).nullable().optional(),
+  sort_order: z.coerce.number().int().min(0).max(100000).optional(),
+}).strict();
+export const categoryUpdateSchema = z.object({
+  label: z.string().trim().min(2).max(80).optional(),
+  description: z.string().trim().max(300).nullable().optional(),
+  sort_order: z.coerce.number().int().min(0).max(100000).optional(),
+  active: z.boolean().optional(),
+}).strict().refine((o) => Object.keys(o).length > 0, { message: 'Nothing to update' });

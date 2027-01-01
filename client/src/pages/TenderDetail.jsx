@@ -6,7 +6,6 @@ import ProgressPanel from '../components/ProgressPanel';
 import CountUp from '../components/CountUp';
 import CompareModal from '../components/CompareModal';
 import GoNoGo from '../components/GoNoGo';
-import CategoryFit from '../components/CategoryFit';
 import TenderHero from '../components/TenderHero';
 import PreRun from '../components/PreRun';
 import EligibilityTab from '../components/EligibilityTab';
@@ -39,6 +38,7 @@ export default function TenderDetail() {
 
   const load = useCallback(() => api.get(`/tenders/${id}`).then((r) => { setD(r.data); setRfe(r.data.tender.rfe_number || ''); }), [id]);
   useEffect(() => { load(); }, [load]);
+  useEffect(() => { if (d?.tender?.brief_status !== 'pending') return undefined; const t = setInterval(load, 3000); return () => clearInterval(t); }, [d?.tender?.brief_status, load]);
   const runStatus = d?.run?.status;
   useEffect(() => { if (runStatus === 'checkpoint') setTab('eligibility'); }, [runStatus]);
 
@@ -93,6 +93,7 @@ export default function TenderDetail() {
     setErr('');
     try { await api.patch(`/tenders/${id}/company`, { company_id: cid }); await load(); } catch (x) { setErr(errMsg(x)); }
   };
+  const readBrief = async () => { try { await api.post(`/tenders/${id}/brief`); await load(); } catch (x) { setErr(errMsg(x)); } };
   const saveRfe = async () => { try { await api.patch(`/tenders/${id}/resolve`, { rfe_number: rfe }); await load(); } catch (x) { setErr(errMsg(x)); } };
 
   if (!d) return <div className="p-8">Loading…</div>;
@@ -117,7 +118,7 @@ export default function TenderDetail() {
   const TABS = cp ? ALL_TABS.filter(([k]) => ['overview', 'eligibility', 'compliance'].includes(k)) : ALL_TABS;
 
   return (
-    <div className="app-bg min-h-screen">
+    <div className="app-bg min-h-screen lg:pl-64">
       <Header />
       <main className="page mx-auto max-w-6xl space-y-6 p-6">
         <TenderHero tender={tender} run={run} company={company} companies={companies} onCompany={changeCompany} onAnalyze={analyze} onDownload={() => saveBlob(`/tenders/${id}/export`, `BidPack_${id}.zip`)} />
@@ -157,9 +158,8 @@ export default function TenderDetail() {
           </nav>
 
           {tab === 'overview' && (<>
-            <TenderSummary tender={tender} blueprint={run.extracted_blueprint} eligibility={run.eligibility} onOpenEligibility={() => setTab('eligibility')} onOpenFacts={() => setTab('facts')} />
+            <TenderSummary tender={tender} blueprint={{ ...run.extracted_blueprint, summary: run.extracted_blueprint?.summary || tender.brief }} status={tender.brief_status} briefError={tender.brief_error} onRead={readBrief} eligibility={run.eligibility} onOpenEligibility={() => setTab('eligibility')} onOpenFacts={() => setTab('facts')} onChanged={load} />
             <GoNoGo tenderId={id} runId={run.id} companyId={tender.company_id} selected={tender.selected_category} onUse={changeCompany} />
-            <CategoryFit tenderId={id} runId={run.id} companyId={tender.company_id} selected={tender.selected_category} onChanged={load} runStatus={run.status} />
 
             <section className="grid animate-fade-up grid-cols-2 gap-4 md:grid-cols-4">
               {[
@@ -203,7 +203,7 @@ export default function TenderDetail() {
           {tab === 'compliance' && (
             <section className="card animate-fade-up space-y-4 p-6">
               <div className="flex flex-wrap items-center gap-2">
-                {[['ALL', 'All', rows.length], ...Object.entries(counts).map(([k, v]) => [k, k.replace('_', ' '), v])].map(([k, n, c]) => (
+                {[['ALL', 'All', rows.length], ...Object.entries(counts).sort(([x], [y]) => (x === 'MANUAL_ACTION') - (y === 'MANUAL_ACTION')).map(([k, v]) => [k, k.replace('_', ' '), v])].map(([k, n, c]) => (
                   <button key={k} onClick={() => setStatus(k)} className={`rounded-full px-3 py-1 text-sm font-medium transition ${status === k ? 'bg-indigo-600 text-white shadow' : 'bg-slate-100 text-slate-600 hover:bg-slate-200'}`}>{n} <span className="opacity-70">{c}</span></button>))}
               </div>
               <div className="max-h-[70vh] overflow-auto rounded-xl border border-slate-100"><table className="tbl">

@@ -7,6 +7,9 @@ import { uploadMany } from '../middleware/upload.js';
 import { saveFile } from '../services/files.js';
 import { env } from '../config/env.js';
 import { graph, checkGraph, fillGraph } from '../agents/graph.js';
+import { generateBrief } from '../services/brief.js';
+import { hashFiles, getCache, saveCache } from '../services/readCache.js';
+import { tenderBriefSchema } from '../agents/schemas.js';
 import { eligibilitySummary, liveEligibility } from '../agents/compliance.js';
 import { loadVault, buildCatalog } from '../services/vault.js';
 import { writeOutputs } from '../agents/annexureFill.js';
@@ -33,7 +36,10 @@ const createSchema = z.object({
   service_line_1_category: z.enum(['Category 1', 'Category 2', 'Category 3', 'Not Applicable']).optional(),
   service_line_2_category: z.enum(['Category 1', 'Category 2', 'Category 3', 'Not Applicable']).optional(),
   company_id: z.coerce.number().int().positive().optional(),
+  brief: z.string().max(60000).optional(),
+  user_notes: z.string().trim().max(3000).optional(),
 });
+const notesSchema = z.object({ user_notes: z.string().trim().max(3000) });
 
 async function getTender(tid) {
   const { rows } = await query('SELECT * FROM tenders WHERE id=$1', [tid]);
@@ -53,17 +59,52 @@ r.post('/prefill', uploadMany.array('files', 6), asyncH(async (req, res) => {
   if (!req.files?.length) throw new HttpError(400, 'Choose at least one PDF');
   if (req.files.some((f) => f.mimetype !== 'application/pdf')) throw new HttpError(400, 'Tender files must be PDFs');
   const { extractTenderMeta } = await import('../services/intake.js');
-  const meta = await extractTenderMeta(req.files.map((f) => f.buffer));
+  const hash = hashFiles(req.files.map((f) => f.buffer));
+  let meta = (await getCache(hash))?.meta || null;
+  const cached = !!meta;
+  if (!meta) {
+    meta = await extractTenderMeta(req.files.map((f) => f.buffer));
+    if (meta.source === 'ai') await saveCache(hash, { meta });
+  }
   let duplicate_of = null;
   if (meta.rfe_number) {
     const d = (await query('SELECT id, title FROM tenders WHERE lower(rfe_number)=lower($1) ORDER BY id DESC LIMIT 1', [meta.rfe_number])).rows[0];
     if (d) duplicate_of = { id: d.id, title: d.title };
   }
-  res.json({ ...meta, duplicate_of });
+  res.json({ ...meta, duplicate_of, cached });
+}));
+
+// The full details sheet, read from the chosen PDFs before the tender exists (one small Gemini call).
+r.post('/brief-preview', uploadMany.array('files', 6), asyncH(async (req, res) => {
+  if (!req.files?.length) throw new HttpError(400, 'Choose at least one PDF');
+  if (req.files.some((f) => f.mimetype !== 'application/pdf')) throw new HttpError(400, 'Tender files must be PDFs');
+  const hash = hashFiles(req.files.map((f) => f.buffer));
+  if (!req.query.refresh) {
+    const hit = (await getCache(hash))?.brief;
+    if (hit) return res.json({ brief: hit, cached: true });
+  }
+  if (!env.GEMINI_API_KEY && process.env.LLM_MOCK !== '1') return res.json({ brief: null });
+  try {
+    const { readPagesFromBuffers } = await import('../agents/parser.js');
+    const { profileDocument } = await import('../agents/profile.js');
+    const { makeBrief } = await import('../agents/extractors/brief.js');
+    const all = await readPagesFromBuffers(req.files.map((f) => ({ name: f.originalname, buf: f.buffer })));
+    const brief = await makeBrief(profileDocument(all).keep);
+    if (brief) await saveCache(hash, { brief });
+    res.json({ brief, cached: false });
+  } catch (e) {
+    console.error('brief-preview failed', e.message);
+    res.json({ brief: null });
+  }
 }));
 
 r.post('/', uploadMany.array('files', 6), asyncH(async (req, res) => {
   const d = createSchema.parse(req.body);
+  let brief = null;
+  if (d.brief) {
+    try { const raw = JSON.parse(d.brief); const { pages, ...rest } = raw || {}; brief = { ...tenderBriefSchema.omit({ pages: true }).parse(rest), ...(pages && typeof pages === 'object' && !Array.isArray(pages) ? { pages } : {}) }; } catch { throw new HttpError(400, 'The tender details sent with the upload are not valid'); }
+    if (!Object.keys(brief).length) brief = null;
+  }
   if (!req.files?.length) throw new HttpError(400, 'Upload at least one PDF');
   if (req.files.some((f) => f.mimetype !== 'application/pdf')) throw new HttpError(400, 'Tender files must be PDFs');
   const companies = (await query('SELECT id FROM company_profile ORDER BY id')).rows.map((x) => x.id);
@@ -73,21 +114,51 @@ r.post('/', uploadMany.array('files', 6), asyncH(async (req, res) => {
     companyId = companies[0];
   } else if (!companies.includes(companyId)) throw new HttpError(400, 'Selected company does not exist');
   const { rows } = await query(
-    `INSERT INTO tenders(title,rfe_number,company_id,selected_category) VALUES ($1,$2,$3,$4::jsonb) RETURNING *`,
+    `INSERT INTO tenders(title,rfe_number,company_id,selected_category,user_notes) VALUES ($1,$2,$3,$4::jsonb,$5) RETURNING *`,
     [d.title, d.rfe_number || null, companyId, JSON.stringify({
       classification: d.classification || null,
       service_line_1_category: d.service_line_1_category || null,
       service_line_2_category: d.service_line_2_category || null,
-    })],
+    }), d.user_notes || null],
   );
   const t = rows[0];
   const files = [];
   for (const f of req.files) files.push({ name: f.originalname, path: await saveFile(`tenders/${t.id}`, f), size: f.size });
-  const up = await query('UPDATE tenders SET uploaded_files=$2::jsonb WHERE id=$1 RETURNING *', [t.id, JSON.stringify(files)]);
+  const up = await query(`UPDATE tenders SET uploaded_files=$2::jsonb, brief=$3::jsonb, brief_status=$4 WHERE id=$1 RETURNING *`, [t.id, JSON.stringify(files), brief ? JSON.stringify(brief) : null, brief ? 'done' : null]);
+  if (brief) await saveCache(hashFiles(req.files.map((f) => f.buffer)), { brief });
   res.status(201).json(up.rows[0]);
+  if (!brief && (env.GEMINI_API_KEY || process.env.LLM_MOCK === '1')) generateBrief(t.id); // fire and forget: the page fills in a little later
+}));
+
+// Read the details sheet again (also for tenders uploaded before this feature).
+r.post('/:id/brief', asyncH(async (req, res) => {
+  const tender = await getTender(id(req));
+  if (!env.GEMINI_API_KEY && process.env.LLM_MOCK !== '1') throw new HttpError(400, 'GEMINI_API_KEY is not set in server/.env');
+  await query(`UPDATE tenders SET brief_status='pending', brief_error=NULL WHERE id=$1`, [tender.id]);
+  res.status(202).json({ brief_status: 'pending' });
+  generateBrief(tender.id);
 }));
 
 const companyOf = async (cidv) => (await query(`SELECT id, COALESCE(NULLIF(legal_name,''), 'Company #' || id) AS name, pan, gstin FROM company_profile WHERE id=$1`, [cidv])).rows[0] || null;
+
+const DETAIL_KEYS = ['tender_id', 'reference_no', 'tender_type', 'participation', 'category', 'form_of_contract', 'buyer', 'location', 'authority_name', 'authority_address', 'published_date', 'pre_bid_meeting', 'prebid_mode', 'prebid_response', 'clarification_end', 'bid_deadline', 'bid_opening_date', 'estimated_value', 'tender_fee', 'fee_mode', 'emd', 'emd_mode', 'emd_exemption', 'submission_mode', 'covers', 'bid_validity', 'contract_period', 'portal_url'];
+const detailsSchema = z.object(Object.fromEntries(DETAIL_KEYS.map((k) => [k, z.string().trim().max(500).nullable().optional()]))).strict();
+r.patch('/:id/details', asyncH(async (req, res) => {
+  const b = detailsSchema.parse(req.body);
+  const tender = await getTender(id(req));
+  const cur = { ...(tender.manual_details || {}) };
+  for (const [k, v] of Object.entries(b)) { if (v === undefined) continue; if (v === null || v === '') delete cur[k]; else cur[k] = v; }
+  const { rows } = await query('UPDATE tenders SET manual_details=$2::jsonb WHERE id=$1 RETURNING manual_details', [tender.id, JSON.stringify(cur)]);
+  res.json({ manual_details: rows[0].manual_details });
+}));
+
+// The bidder's own notes about this tender (they win over the PDF in the chat).
+r.put('/:id/notes', asyncH(async (req, res) => {
+  const { user_notes } = notesSchema.parse(req.body);
+  const tender = await getTender(id(req));
+  const { rows } = await query('UPDATE tenders SET user_notes=$2 WHERE id=$1 RETURNING user_notes', [tender.id, user_notes || null]);
+  res.json({ user_notes: rows[0].user_notes });
+}));
 
 r.get('/:id', asyncH(async (req, res) => {
   const tender = await getTender(id(req));
@@ -168,7 +239,7 @@ r.post('/:id/analyze', asyncH(async (req, res) => {
       const out = await checkGraph.invoke({ tenderId: tender.id, runId, tender, files: tender.uploaded_files });
       await query(
         `UPDATE tender_runs SET status='checkpoint', extracted_blueprint=$2::jsonb, compliance_matrix=$3::jsonb, updated_at=now() WHERE id=$1`,
-        [runId, JSON.stringify({ criteria: out.criteria, proofRules: out.proofRules, summary: out.summary }), JSON.stringify({ rows: out.compliance, outputs: [] })],
+        [runId, JSON.stringify({ criteria: out.criteria, proofRules: out.proofRules }), JSON.stringify({ rows: out.compliance, outputs: [] })],
       );
       await query(`UPDATE tenders SET status='eligibility_ready' WHERE id=$1`, [tender.id]);
     } catch (e) {
@@ -217,7 +288,7 @@ r.post('/:id/continue', asyncH(async (req, res) => {
       await query(
         `UPDATE tender_runs SET status='done', extracted_blueprint=$2::jsonb, compliance_matrix=$3::jsonb, qa_issues=$4::jsonb,
            fill_plan=$5::jsonb, output_dir=$6, updated_at=now() WHERE id=$1`,
-        [run.id, JSON.stringify({ criteria: bp.criteria, proofRules: bp.proofRules, annexures: out.annexures, keyFacts: out.keyFacts, summary: bp.summary || null }),
+        [run.id, JSON.stringify({ criteria: bp.criteria, proofRules: bp.proofRules, annexures: out.annexures, keyFacts: out.keyFacts }),
           JSON.stringify({ rows: run.compliance_matrix?.rows || [], outputs: out.outputs }), JSON.stringify(out.qaIssues),
           JSON.stringify(out.fillPlan.map), out.fillPlan.dir],
       );
