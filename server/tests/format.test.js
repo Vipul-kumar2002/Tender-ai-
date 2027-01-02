@@ -493,3 +493,21 @@ describe('chat answer text', () => {
     expect(smallTalk('no thanks')).toMatch(/welcome/i);
   });
 });
+
+describe('AI cost maths', () => {
+  it('costOf prices input and output tokens per million', async () => {
+    const { env } = await import('../src/config/env.js');
+    const { costOf } = await import('../src/services/usage.js');
+    const keep = [env.GEMINI_PRICE_INPUT_PER_M, env.GEMINI_PRICE_OUTPUT_PER_M];
+    env.GEMINI_PRICE_INPUT_PER_M = 0.5; env.GEMINI_PRICE_OUTPUT_PER_M = 3;
+    try { expect(costOf(1_000_000, 1_000_000)).toBeCloseTo(3.5, 6); expect(costOf(0, 0)).toBe(0); expect(costOf(200_000, 10_000)).toBeCloseTo(0.13, 6); }
+    finally { [env.GEMINI_PRICE_INPUT_PER_M, env.GEMINI_PRICE_OUTPUT_PER_M] = keep; }
+  });
+  it('usageSummary reports tender-linked and unlinked calls separately', async () => {
+    const { usageSummary } = await import('../src/services/usage.js');
+    const u = await usageSummary(30);
+    expect(u.linked).toHaveProperty('runs');
+    expect(u.unlinked).toHaveProperty('cost');
+    expect(u.linked.calls + u.unlinked.calls).toBe(u.total.calls);
+  });
+});

@@ -48,13 +48,15 @@ const AGG = `count(*) AS calls, coalesce(sum(input_tokens),0) AS input, coalesce
 
 export async function usageSummary(days = 30) {
   const since = `now() - ($1::int * interval '1 day')`;
-  const [tot, day, agent, model, runs, today] = await Promise.all([
+  const [tot, day, agent, model, runs, today, linked, unlinked] = await Promise.all([
     query(`SELECT ${AGG} FROM llm_usage WHERE at >= ${since}`, [days]),
     query(`SELECT to_char(date_trunc('day', at), 'YYYY-MM-DD') AS day, ${AGG} FROM llm_usage WHERE at >= ${since} GROUP BY 1 ORDER BY 1`, [days]),
     query(`SELECT coalesce(agent,'(other)') AS agent, ${AGG} FROM llm_usage WHERE at >= ${since} GROUP BY 1 ORDER BY sum(input_tokens+output_tokens) DESC`, [days]),
     query(`SELECT model, ${AGG} FROM llm_usage WHERE at >= ${since} GROUP BY 1 ORDER BY 2 DESC`, [days]),
     query(`SELECT run_id, max(at) AS last_at, ${AGG} FROM llm_usage WHERE at >= ${since} AND run_id IS NOT NULL GROUP BY run_id ORDER BY run_id DESC LIMIT 20`, [days]),
     query(`SELECT ${AGG} FROM llm_usage WHERE at >= date_trunc('day', now())`),
+    query(`SELECT count(DISTINCT run_id) AS runs, ${AGG} FROM llm_usage WHERE at >= ${since} AND run_id IS NOT NULL`, [days]),
+    query(`SELECT ${AGG} FROM llm_usage WHERE at >= ${since} AND run_id IS NULL`, [days]),
   ]);
   const ids = runs.rows.map((r) => r.run_id);
   const titles = new Map((ids.length ? (await query('SELECT r.id, t.id tender_id, t.title FROM tender_runs r JOIN tenders t ON t.id=r.tender_id WHERE r.id = ANY($1::int[])', [ids])).rows : []).map((r) => [r.id, r]));
@@ -64,6 +66,9 @@ export async function usageSummary(days = 30) {
     by_day: day.rows.map((r) => ({ ...withCost(r), day: r.day })),
     by_agent: agent.rows.map((r) => ({ ...withCost(r), agent: r.agent })),
     by_model: model.rows.map((r) => ({ ...withCost(r), model: r.model })),
+    // calls tied to a tender run vs. the rest (form pre-fill, details reading at upload, vault import), so the totals add up
+    linked: { ...withCost(linked.rows[0]), runs: Number(linked.rows[0].runs) },
+    unlinked: withCost(unlinked.rows[0]),
     by_run: runs.rows.map((r) => ({ ...withCost(r), run_id: r.run_id, tender_id: titles.get(r.run_id)?.tender_id, title: titles.get(r.run_id)?.title, last_at: r.last_at })),
   };
 }
